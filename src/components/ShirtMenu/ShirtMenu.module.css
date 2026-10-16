@@ -14,6 +14,12 @@
   flex-direction: column;
   gap: 5px;
   z-index: 10002;
+  border-radius: 8px;
+}
+
+.hamburgerBtn:focus-visible {
+  outline: 2px solid #00e58b;
+  outline-offset: 3px;
 }
 
 .bar {
@@ -21,19 +27,8 @@
   height: 3px;
   background-color: #ffffff;
   border-radius: 2px;
-  transition: transform 0.3s ease, opacity 0.3s ease;
-}
-
-.activeBtn .bar:nth-child(1) {
-  transform: translateY(8px) rotate(45deg);
-}
-
-.activeBtn .bar:nth-child(2) {
-  opacity: 0;
-}
-
-.activeBtn .bar:nth-child(3) {
-  transform: translateY(-8px) rotate(-45deg);
+  transform-origin: center;
+  will-change: transform, opacity;
 }
 
 .backdrop {
@@ -55,7 +50,10 @@
   height: 100vh;
   width: min(85vw, 420px);
   z-index: 10001;
-  filter: drop-shadow(10px 0 30px rgba(0, 0, 0, 0.8));
+  filter:
+    drop-shadow(0 0 2px rgba(255, 255, 255, 0.4))
+    drop-shadow(8px 8px 18px rgba(0, 0, 0, 0.7))
+    drop-shadow(18px 18px 30px rgba(0, 0, 0, 0.38));
 
   opacity: 0;
   visibility: hidden;
@@ -70,32 +68,75 @@
 }
 
 .menuDropdown {
+  position: relative;
   width: 104%;
   height: 99%;
-  background-image: url("https://imgcentauro-a.akamaihd.net/1024x1024/99241205A6.jpg");
-  background-size: 189% auto;
-  background-position: -266px -5px;
-  background-repeat: no-repeat;
+  overflow: hidden;
+  --panel-x: 0px;
+  --panel-y: 0px;
+  --panel-rotation: 0deg;
+  --panel-skew: 0deg;
+  --fold-position: -100%;
+  --fold-opacity: 0;
 
-  clip-path: polygon(
-    -3% 8%,
-    26% -5%,
-    74% 6%,
-    95% 12%,
-    134% 40%,
-    77% 41%,
-    78% 99%,
-    0% 102%
-  );
+  clip-path: url("#shirt-menu-silhouette");
 
   display: flex;
   flex-direction: column;
   padding-left: 32px;
   padding-top: 240px;
+  transform: translate3d(var(--panel-x), var(--panel-y), 0)
+    rotate(var(--panel-rotation)) skewX(var(--panel-skew)) scale(1.012);
+  transform-origin: 18% 10%;
+  will-change: transform;
+}
+
+.clipDefinition {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.menuDropdown::before {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background-image: url("https://imgcentauro-a.akamaihd.net/1024x1024/99241205A6.jpg");
+  background-repeat: no-repeat;
+  background-position: -266px -5px;
+  background-size: 189% auto;
+  content: "";
+  pointer-events: none;
+  transform: scale(1.035);
+  transform-origin: 24% 12%;
+}
+
+.menuDropdown::after {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 24%,
+    rgba(0, 0, 0, 0.22) 40%,
+    rgba(255, 255, 255, 0.2) 46%,
+    rgba(0, 0, 0, 0.13) 52%,
+    transparent 68%
+  );
+  background-size: 240% 100%;
+  background-position: var(--fold-position) 0;
+  content: "";
+  opacity: var(--fold-opacity);
+  pointer-events: none;
+  mix-blend-mode: soft-light;
+  will-change: background-position, opacity;
 }
 
 
 .navContent {
+  position: relative;
+  z-index: 1;
   max-height: calc(100vh - 260px);
   overflow-y: auto;
   padding-right: 125px; 
@@ -235,6 +276,16 @@
   width: 22px;
   height: 22px;
   object-fit: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    will-change: auto;
+  }
+
+  .menuWrapper {
+    transition-duration: 0.01ms;
+  }
 }
 
 
