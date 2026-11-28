@@ -1,7 +1,7 @@
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import HomePage from '../pages/HomePage/HomePage.jsx';
 import CreatePage from '../pages/CreatePage/CreatePage.jsx';
-import DetailsPage from '../pages/DetailsPage/DetailsPage.jsx';
+import ProductDetailsPage from '../pages/ProductDetailsPage/ProductDetailsPage.jsx';
 import ErrorPage from '../pages/ErrorPage/ErrorPage.jsx';
 import CatalogPage from '../pages/CatalogPage/CatalogPage.jsx';
 import { Login } from '../pages/Login/Login.jsx';
@@ -24,7 +24,7 @@ const router = createBrowserRouter([
   },
   {
     path: "/produto/:id",
-    element: <DetailsPage />,
+    element: <ProductDetailsPage />,
     errorElement: <ErrorPage />,
   },
   

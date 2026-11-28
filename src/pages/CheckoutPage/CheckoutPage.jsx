@@ -9,6 +9,7 @@ import {
   FiShield,
 } from 'react-icons/fi';
 import { toast } from 'react-toastify';
+import CartDrawer from '../../components/CartDrawer/CartDrawer.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useCart } from '../../context/useCart.js';
 import { api } from '../../services/api.js';
@@ -69,6 +70,10 @@ function getPaymentDetails(data) {
     payment.point_of_interaction?.transaction_data ||
     payment.transaction_data ||
     {};
+  const paymentMethod =
+    payment.transactions?.payments?.[0]?.payment_method ||
+    transaction.payment_method ||
+    {};
 
   return {
     id: payment.payment_id ?? payment.id_pagamento ?? payment.id,
@@ -76,14 +81,20 @@ function getPaymentDetails(data) {
     qrCode:
       payment.pix_qr_code ||
       payment.qr_code ||
+      payment.copy_paste ||
       payment.codigo_pix ||
       transaction.qr_code ||
+      transaction.copy_paste ||
+      transaction.codigo_pix ||
+      paymentMethod.qr_code ||
+      paymentMethod.copy_paste ||
       '',
     qrCodeBase64:
       payment.pix_qr_code_base64 ||
       payment.qr_code_base64 ||
       payment.qrCodeBase64 ||
       transaction.qr_code_base64 ||
+      paymentMethod.qr_code_base64 ||
       '',
   };
 }
@@ -116,7 +127,15 @@ function loadPendingPayment() {
   try {
     const savedPayment = sessionStorage.getItem('wm_imports_pending_payment');
     const payment = savedPayment ? JSON.parse(savedPayment) : null;
-    return payment && typeof payment.id !== 'undefined' ? payment : null;
+    if (
+      !payment ||
+      typeof payment.id === 'undefined' ||
+      payment.pollingStopped
+    ) {
+      clearPendingPayment();
+      return null;
+    }
+    return payment;
   } catch (error) {
     console.error('Não foi possível restaurar o pagamento pendente:', error);
     clearPendingPayment();
@@ -125,6 +144,17 @@ function loadPendingPayment() {
 }
 
 export default function CheckoutPage() {
+  const location = useLocation();
+  return (
+    <CheckoutContent
+      key={location.key}
+      resetPendingPayment={location.state?.resetPendingPayment === true}
+      pathname={location.pathname}
+    />
+  );
+}
+
+function CheckoutContent({ resetPendingPayment, pathname }) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const {
@@ -134,11 +164,14 @@ export default function CheckoutPage() {
     selectedShipping,
     total,
     clearCart,
+    openCart,
   } = useCart();
   const [cpf, setCpf] = useState('');
-  const [payment, setPayment] = useState(loadPendingPayment);
+  const [payment, setPayment] = useState(() =>
+    resetPendingPayment ? null : loadPendingPayment(),
+  );
   const [method, setMethod] = useState(() =>
-    payment?.method === 'cartao' ? 'cartao' : 'pix',
+    !resetPendingPayment && payment?.method === 'cartao' ? 'cartao' : 'pix',
   );
   const [submitting, setSubmitting] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -159,6 +192,18 @@ export default function CheckoutPage() {
   const shippingSelected = Boolean(selectedShipping);
   const canPay = shippingSelected && shippingCost === 0;
   const buyerCpfValid = isValidCpf(cpfDigits);
+  const pixAwaitingPayment =
+    payment?.method === 'pix' &&
+    Boolean(payment.qrCode || payment.qrCodeBase64) &&
+    !payment.pollingStopped &&
+    !isApproved(payment.status) &&
+    !isTerminalFailure(payment.status);
+
+  useEffect(() => {
+    if (!resetPendingPayment) return;
+    clearPendingPayment();
+    navigate(pathname, { replace: true, state: null });
+  }, [navigate, pathname, resetPendingPayment]);
 
   const showSuccess = useCallback(
     (paymentId) => {
@@ -175,7 +220,6 @@ export default function CheckoutPage() {
   useEffect(() => {
     if (
       !payment?.id ||
-      payment.pollingStopped ||
       isApproved(payment.status) ||
       isTerminalFailure(payment.status)
     ) {
@@ -215,17 +259,16 @@ export default function CheckoutPage() {
           window.clearInterval(intervalId);
           const message =
             statusCode === 404
-              ? 'O pedido não foi encontrado para esta conta. A consulta foi pausada; confirme se você está usando a mesma conta que iniciou o pagamento.'
+              ? 'O pedido não foi encontrado para esta conta. O pagamento anterior foi descartado; você já pode iniciar outro pedido.'
               : getErrorMessage(
                   error,
-                  'Não foi possível autenticar a consulta do pagamento.',
+                  'A sessão não está autorizada para consultar este pagamento. O pagamento anterior foi descartado.',
                 );
-          setStatusError(message);
+          clearPendingPayment();
           setPayment((current) =>
-            current?.id === paymentId
-              ? { ...current, pollingStopped: true, pollingError: message }
-              : current,
+            current?.id === paymentId ? null : current,
           );
+          setStatusError(message);
         } else {
           setStatusError(
             getErrorMessage(error, 'Não foi possível consultar o pagamento agora.'),
@@ -243,7 +286,6 @@ export default function CheckoutPage() {
     };
   }, [
     payment?.id,
-    payment?.pollingStopped,
     payment?.status,
     showSuccess,
   ]);
@@ -356,6 +398,19 @@ export default function CheckoutPage() {
     }
   };
 
+  const editPixPayment = () => {
+    clearPendingPayment();
+    setPayment(null);
+    setStatusError('');
+    setCopied(false);
+  };
+
+  const pixImageSource = payment?.qrCodeBase64
+    ? payment.qrCodeBase64.startsWith('data:')
+      ? payment.qrCodeBase64
+      : `data:image/jpeg;base64,${payment.qrCodeBase64}`
+    : '';
+
   return (
     <main className={styles.page}>
       <header className={styles.header}>
@@ -414,7 +469,7 @@ export default function CheckoutPage() {
                     maxLength={14}
                     placeholder="000.000.000-00"
                     value={formatCpf(cpfDigits)}
-                    disabled={Boolean(payment)}
+                    disabled={submitting || pixAwaitingPayment}
                     onChange={(event) => {
                       setCpf(event.target.value.replace(/\D/g, '').slice(0, 11));
                       setStatusError('');
@@ -440,7 +495,7 @@ export default function CheckoutPage() {
                   type="button"
                   className={method === 'pix' ? styles.activeTab : ''}
                   onClick={() => setMethod('pix')}
-                  disabled={Boolean(payment)}
+                  disabled={submitting || pixAwaitingPayment}
                   role="tab"
                   aria-selected={method === 'pix'}
                 >
@@ -451,7 +506,7 @@ export default function CheckoutPage() {
                   type="button"
                   className={method === 'cartao' ? styles.activeTab : ''}
                   onClick={() => setMethod('cartao')}
-                  disabled={Boolean(payment)}
+                  disabled={submitting || pixAwaitingPayment}
                   role="tab"
                   aria-selected={method === 'cartao'}
                 >
@@ -461,9 +516,16 @@ export default function CheckoutPage() {
               </div>
 
               {!shippingSelected && (
-                <p className={styles.notice} role="alert">
-                  Selecione uma opção de frete no carrinho antes de finalizar a compra.
-                </p>
+                <div className={styles.notice} role="alert">
+                  <p>Selecione uma opção de frete no carrinho antes de finalizar a compra.</p>
+                  <button
+                    type="button"
+                    className={styles.retryButton}
+                    onClick={openCart}
+                  >
+                    Informar CEP e escolher frete
+                  </button>
+                </div>
               )}
               {shippingSelected && shippingCost > 0 && (
                 <p className={styles.notice} role="alert">
@@ -482,10 +544,10 @@ export default function CheckoutPage() {
               {payment?.method === 'pix' && (
                 <section className={styles.pixResult} aria-live="polite">
                   <h3>PIX gerado</h3>
-                  {payment.qrCodeBase64 && (
+                  {pixImageSource && (
                     <img
                       className={styles.qrCode}
-                      src={`data:image/jpeg;base64,${payment.qrCodeBase64}`}
+                      src={pixImageSource}
                       alt="QR Code para pagamento PIX"
                     />
                   )}
@@ -517,10 +579,16 @@ export default function CheckoutPage() {
                     </p>
                   )}
                   <p className={styles.pendingMessage}>
-                    {payment.pollingStopped
-                      ? 'A consulta automática foi pausada. Verifique a conta usada para iniciar o pagamento.'
-                      : 'O pagamento será confirmado automaticamente. Esta página consulta o status a cada 5 segundos.'}
+                    O pagamento será confirmado automaticamente. Esta página consulta o
+                    status a cada 5 segundos.
                   </p>
+                  <button
+                    type="button"
+                    className={`${styles.secondaryButton} ${styles.editPaymentButton}`}
+                    onClick={editPixPayment}
+                  >
+                    Editar dados / Escolher outro método
+                  </button>
                 </section>
               )}
 
@@ -666,6 +734,7 @@ export default function CheckoutPage() {
           </div>
         )}
       </div>
+      <CartDrawer />
     </main>
   );
 }
