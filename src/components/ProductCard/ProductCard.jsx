@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { FiEdit2, FiTrash2 } from 'react-icons/fi';
 import { toast } from 'react-toastify';
-import { useCart } from '../../context/useCart.js';
 import styles from './ProductCard.module.css';
 
 export default function ProductCard({
@@ -14,7 +13,6 @@ export default function ProductCard({
   onUploadProductImage,
 }) {
   const navigate = useNavigate();
-  const { addToCart, openCart } = useCart();
   const [isFavorito, setIsFavorito] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -85,33 +83,13 @@ export default function ProductCard({
     setIsFavorito((prev) => !prev);
   };
 
-  const handleBuyClick = (event) => {
-    event.stopPropagation();
-
-    const variacoes = Array.isArray(produto.variacoes) ? produto.variacoes : [];
-    const variacaoDisponivel = variacoes.find(
-      (variacao) =>
-        variacao.estoque === undefined || Number(variacao.estoque) > 0,
-    );
-
-    if (variacoes.length > 0 && !variacaoDisponivel) {
-      toast.error('Este produto está sem estoque no momento.');
-      return;
-    }
-
-    try {
-      addToCart(
-        {
-          ...produto,
-          imagemUrl,
-          preco: precoAtual,
-        },
-        variacaoDisponivel?.tamanho || produto.tamanho || 'Único',
-      );
-      openCart();
-    } catch (error) {
-      console.error('Não foi possível adicionar o produto ao carrinho:', error);
-      toast.error(error.message || 'Não foi possível adicionar ao carrinho.');
+  const handleCardKeyDown = (event) => {
+    if (
+      event.target === event.currentTarget &&
+      (event.key === 'Enter' || event.key === ' ')
+    ) {
+      event.preventDefault();
+      handleCardClick();
     }
   };
 
@@ -174,7 +152,14 @@ export default function ProductCard({
   };
 
   return (
-    <article className={styles.card} onClick={handleCardClick}>
+    <article
+      className={styles.card}
+      onClick={handleCardClick}
+      onKeyDown={handleCardKeyDown}
+      role="link"
+      tabIndex={0}
+      aria-label={`Ver detalhes de ${nome}`}
+    >
       {temDesconto && porcentagemDesconto > 0 && (
         <span className={styles.badgeDesconto}>
           -{porcentagemDesconto}% OFF
@@ -250,10 +235,13 @@ export default function ProductCard({
 
         <button
           type="button"
-          className={styles.btnComprar}
-          onClick={handleBuyClick}
+          className={styles.btnDetalhes}
+          onClick={(event) => {
+            event.stopPropagation();
+            handleCardClick();
+          }}
         >
-          COMPRAR
+          VER DETALHES
         </button>
       </div>
 

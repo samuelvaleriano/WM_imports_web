@@ -289,6 +289,13 @@
   background: rgba(0, 229, 139, 0.15);
 }
 
+.editPaymentButton {
+  width: 100%;
+  min-height: 42px;
+  margin-top: 2px;
+  font-size: 0.8rem;
+}
+
 .notice,
 .statusError {
   margin: 0 0 16px;

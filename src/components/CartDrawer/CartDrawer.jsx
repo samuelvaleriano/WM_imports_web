@@ -130,7 +130,12 @@ export default function CartDrawer() {
 
   const handleCheckout = () => {
     closeCart();
-    navigate('/checkout');
+    try {
+      sessionStorage.removeItem('wm_imports_pending_payment');
+    } catch (error) {
+      console.error('Não foi possível limpar o pagamento anterior:', error);
+    }
+    navigate('/checkout', { state: { resetPendingPayment: true } });
   };
 
   const handleCepSubmit = (event) => {

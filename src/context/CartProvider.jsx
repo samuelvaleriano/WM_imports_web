@@ -109,6 +109,11 @@ export function CartProvider({ children }) {
         )
       : null;
     const variacaoId = variacao?.id ?? variacao?.variacao_id;
+    const estoque = Number(variacao?.estoque);
+
+    if (variacao && estoque <= 0) {
+      throw new Error('Este tamanho está sem estoque no momento.');
+    }
 
     setCart((currentCart) => {
       const existingItem = currentCart.find((item) =>
@@ -119,8 +124,11 @@ export function CartProvider({ children }) {
           sameCartItem(item, produto.id, tamanhoSelecionado)
             ? {
                 ...item,
-                variacaoId: item.variacaoId ?? variacaoId,
-                quantidade: item.quantidade + 1,
+                variacaoId: variacaoId ?? item.variacaoId,
+                estoque: Number.isFinite(estoque) ? estoque : item.estoque,
+                quantidade: Number.isFinite(estoque)
+                  ? Math.min(item.quantidade + 1, estoque)
+                  : item.quantidade + 1,
               }
             : item,
         );
@@ -135,6 +143,7 @@ export function CartProvider({ children }) {
           imagemUrl,
           tamanho: tamanhoSelecionado,
           variacaoId,
+          estoque: Number.isFinite(estoque) ? estoque : undefined,
           preco,
           quantidade: 1,
         },
@@ -157,7 +166,13 @@ export function CartProvider({ children }) {
     setCart((currentCart) =>
       currentCart.map((item) =>
         sameCartItem(item, produtoId, tamanhoSelecionado)
-          ? { ...item, quantidade: novaQuantidade }
+          ? {
+              ...item,
+              quantidade:
+                Number.isFinite(Number(item.estoque)) && Number(item.estoque) > 0
+                  ? Math.min(novaQuantidade, Number(item.estoque))
+                  : novaQuantidade,
+            }
           : item,
       ),
     );
