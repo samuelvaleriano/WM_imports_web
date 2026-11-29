@@ -29,6 +29,56 @@ function formatCurrency(value) {
   });
 }
 
+function formatCep(value) {
+  const digits = String(value || '').replace(/\D/g, '');
+  return digits.length === 8
+    ? `${digits.slice(0, 5)}-${digits.slice(5)}`
+    : digits;
+}
+
+function isPickupOption(option) {
+  const id = String(option?.id || '').toLowerCase();
+  const name = String(option?.name || '').trim().toLowerCase();
+  const type = String(option?.type || '').toLowerCase();
+  return (
+    id.includes('retirada') ||
+    id.includes('pickup') ||
+    type === 'pickup' ||
+    name === 'retirada na loja'
+  );
+}
+
+function buildDeliveryAddress(option, address, shippingCep) {
+  if (isPickupOption(option)) {
+    return { value: 'Retirada na loja', error: '' };
+  }
+
+  const cep = String(address?.cep || shippingCep || '').replace(/\D/g, '');
+  const logradouro = String(address?.logradouro || '').trim();
+  const numero = String(address?.numero || '').trim();
+  const complemento = String(address?.complemento || '').trim();
+  const bairro = String(address?.bairro || '').trim();
+  const cidade = String(address?.cidade || '').trim();
+  const estado = String(address?.estado || '').trim().toUpperCase();
+
+  if (!/^\d{8}$/.test(cep)) {
+    return { value: '', error: 'Informe um CEP válido com 8 dígitos.' };
+  }
+  if (!logradouro || !numero || !bairro || !cidade || !/^[A-Z]{2}$/.test(estado)) {
+    return {
+      value: '',
+      error: 'Preencha rua, número, bairro, cidade e UF para continuar.',
+    };
+  }
+
+  const ruaNumero = `${logradouro}, ${numero}`;
+  const complementoFormatado = complemento ? ` (${complemento})` : '';
+  return {
+    value: `${ruaNumero}${complementoFormatado} - ${bairro}, ${cidade}/${estado} - CEP: ${formatCep(cep)}`,
+    error: '',
+  };
+}
+
 function formatCpf(value) {
   return value
     .replace(/^(\d{3})(\d)/, '$1.$2')
@@ -162,9 +212,12 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
     subtotal,
     shippingCost,
     selectedShipping,
+    shippingCep,
+    shippingAddress,
     total,
     clearCart,
     openCart,
+    updateShippingDetails,
   } = useCart();
   const [cpf, setCpf] = useState('');
   const [payment, setPayment] = useState(() =>
@@ -190,7 +243,10 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
     quantidade: item.quantidade,
   }));
   const shippingSelected = Boolean(selectedShipping);
-  const canPay = shippingSelected && shippingCost === 0;
+  const { value: enderecoEntrega, error: enderecoEntregaError } =
+    buildDeliveryAddress(selectedShipping, shippingAddress, shippingCep);
+  const canPay =
+    shippingSelected && shippingCost === 0 && Boolean(enderecoEntrega);
   const buyerCpfValid = isValidCpf(cpfDigits);
   const pixAwaitingPayment =
     payment?.method === 'pix' &&
@@ -313,9 +369,11 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
     }
     if (!canPay) {
       toast.error(
-        shippingSelected
-          ? 'O backend ainda não inclui frete pago no valor do pedido. Selecione frete grátis para pagar.'
-          : 'Selecione uma opção de frete no carrinho antes de pagar.',
+        !shippingSelected
+          ? 'Selecione uma opção de frete antes de pagar.'
+          : shippingCost > 0
+            ? 'O backend ainda não inclui frete pago no valor do pedido. Selecione frete grátis para pagar.'
+            : enderecoEntregaError,
       );
       return;
     }
@@ -330,6 +388,7 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
       const { data } = await api.post('/pagamentos/pix', {
         itens: checkoutItems,
         cpf: cpfDigits,
+        endereco_entrega: enderecoEntrega,
         nome: buyerName,
         email: buyerEmail,
       });
@@ -351,7 +410,11 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
 
   const submitCardPayment = async (formData) => {
     if (!buyerCpfValid || !canPay || !hasVariationIds) {
-      toast.error('Confira o CPF, o frete e os itens do pedido antes de pagar.');
+      toast.error(
+        !enderecoEntrega
+          ? enderecoEntregaError || 'Confira o endereço de entrega.'
+          : 'Confira o CPF, o frete e os itens do pedido antes de pagar.',
+      );
       return;
     }
 
@@ -361,6 +424,7 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
       const payload = {
         itens: checkoutItems,
         cpf: cpfDigits,
+        endereco_entrega: enderecoEntrega,
         token: formData.token,
         installments: formData.installments,
         payment_method_id: formData.payment_method_id,
@@ -534,6 +598,118 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
                   o frete tiver custo; pedidos com frete grátis podem prosseguir.
                 </p>
               )}
+              <section className={styles.deliveryAddress} aria-labelledby="delivery-address-title">
+                <div className={styles.deliveryHeading}>
+                  <div>
+                    <h3 id="delivery-address-title">Endereço de entrega</h3>
+                    <p>Esses dados serão incluídos no pedido e no e-mail de confirmação.</p>
+                  </div>
+                  {shippingAddress && !isPickupOption(selectedShipping) && (
+                    <span className={styles.deliveryCep}>
+                      CEP {formatCep(shippingAddress.cep || shippingCep)}
+                    </span>
+                  )}
+                </div>
+
+                {isPickupOption(selectedShipping) ? (
+                  <p className={styles.pickupAddress}>Retirada na loja</p>
+                ) : shippingAddress ? (
+                  <>
+                    <button
+                      type="button"
+                      className={styles.retryButton}
+                      onClick={openCart}
+                    >
+                      Alterar CEP
+                    </button>
+                    <div className={styles.deliveryFields}>
+                      <label>
+                        Rua / logradouro *
+                        <input
+                          autoComplete="address-line1"
+                          required
+                          value={shippingAddress.logradouro || ''}
+                          onChange={(event) =>
+                            updateShippingDetails({ logradouro: event.target.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Número *
+                        <input
+                          inputMode="text"
+                          required
+                          value={shippingAddress.numero || ''}
+                          onChange={(event) =>
+                            updateShippingDetails({ numero: event.target.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Complemento
+                        <input
+                          value={shippingAddress.complemento || ''}
+                          onChange={(event) =>
+                            updateShippingDetails({ complemento: event.target.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Bairro *
+                        <input
+                          autoComplete="address-level3"
+                          required
+                          value={shippingAddress.bairro || ''}
+                          onChange={(event) =>
+                            updateShippingDetails({ bairro: event.target.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Cidade *
+                        <input
+                          autoComplete="address-level2"
+                          required
+                          value={shippingAddress.cidade || ''}
+                          onChange={(event) =>
+                            updateShippingDetails({ cidade: event.target.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        UF *
+                        <input
+                          autoComplete="address-level1"
+                          maxLength={2}
+                          required
+                          value={shippingAddress.estado || ''}
+                          onChange={(event) =>
+                            updateShippingDetails({
+                              estado: event.target.value.toUpperCase(),
+                            })
+                          }
+                        />
+                      </label>
+                    </div>
+                    {enderecoEntregaError && (
+                      <p className={styles.addressError} role="alert">
+                        {enderecoEntregaError}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <div className={styles.noDeliveryAddress}>
+                    <p>{enderecoEntregaError}</p>
+                    <button
+                      type="button"
+                      className={styles.retryButton}
+                      onClick={openCart}
+                    >
+                      Informar CEP no carrinho
+                    </button>
+                  </div>
+                )}
+              </section>
               {!hasVariationIds && (
                 <p className={styles.notice} role="alert">
                   Um ou mais itens foram adicionados antes da integração do checkout.
@@ -634,6 +810,10 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
                       O pagamento com frete pago ficará disponível quando a API aceitar
                       esse custo no pedido.
                     </p>
+                  ) : !enderecoEntrega ? (
+                    <p className={styles.notice} role="alert">
+                      {enderecoEntregaError}
+                    </p>
                   ) : !buyerCpfValid ? (
                     <p className={styles.hint}>
                       Informe um CPF válido acima para carregar o formulário seguro.
@@ -721,7 +901,9 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
                 <strong>{formatCurrency(total)}</strong>
               </div>
               <p className={styles.deliveryNote}>
-                {selectedShipping
+                {isPickupOption(selectedShipping)
+                  ? 'Retirada na loja.'
+                  : selectedShipping
                   ? `Entrega para o CEP ${selectedShipping.cep}.`
                   : 'Volte ao carrinho para informar seu CEP e escolher o frete.'}
               </p>
