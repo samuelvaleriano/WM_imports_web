@@ -312,6 +312,93 @@
   color: #fff;
 }
 
+.deliveryAddress {
+  margin: 18px 0;
+  padding: 17px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: rgba(7, 12, 14, 0.55);
+}
+
+.deliveryHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.deliveryHeading h3 {
+  margin: 0;
+  color: #f3f6f4;
+  font-size: 0.88rem;
+}
+
+.deliveryHeading p,
+.noDeliveryAddress p {
+  margin: 5px 0 0;
+  color: #929e9a;
+  font-size: 0.73rem;
+  line-height: 1.45;
+}
+
+.deliveryCep {
+  color: #00e58b;
+  font-size: 0.76rem;
+  font-weight: 750;
+}
+
+.deliveryFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+  margin-top: 12px;
+}
+
+.deliveryFields label {
+  display: grid;
+  gap: 5px;
+  color: #b7c1be;
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.deliveryFields input {
+  width: 100%;
+  min-width: 0;
+  height: 39px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 7px;
+  outline: none;
+  background: #0c1214;
+  color: #f4f7f5;
+  font: inherit;
+  font-size: 0.81rem;
+}
+
+.deliveryFields input:focus {
+  border-color: #00e58b;
+  box-shadow: 0 0 0 3px rgba(0, 229, 139, 0.09);
+}
+
+.pickupAddress {
+  margin: 12px 0 0;
+  color: #00e58b;
+  font-size: 0.85rem;
+  font-weight: 750;
+}
+
+.noDeliveryAddress {
+  margin-top: 8px;
+}
+
+.addressError {
+  margin: 10px 0 0;
+  color: #fda4af;
+  font-size: 0.75rem;
+}
+
 .statusError {
   margin: 16px 0 0;
   border-color: rgba(251, 113, 133, 0.28);
@@ -620,6 +707,14 @@
   .paymentPanel,
   .orderPanel {
     padding: 19px;
+  }
+
+  .deliveryAddress {
+    padding: 14px;
+  }
+
+  .deliveryFields {
+    grid-template-columns: 1fr;
   }
 }
 

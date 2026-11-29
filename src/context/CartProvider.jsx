@@ -192,11 +192,31 @@ export function CartProvider({ children }) {
   }, []);
 
   const updateShippingAddress = useCallback((address) => {
-    setShipping((currentShipping) => ({
-      ...currentShipping,
-      cep: address.cep.replace(/\D/g, ''),
-      address,
-    }));
+    setShipping((currentShipping) => {
+      const cep = address.cep.replace(/\D/g, '');
+      const sameAddress = currentShipping.cep === cep;
+      return {
+        ...currentShipping,
+        cep,
+        address: {
+          ...address,
+          numero: sameAddress ? currentShipping.address?.numero || '' : '',
+          complemento: sameAddress
+            ? currentShipping.address?.complemento || ''
+            : '',
+        },
+      };
+    });
+  }, []);
+
+  const updateShippingDetails = useCallback((details) => {
+    setShipping((currentShipping) => {
+      if (!currentShipping.address) return currentShipping;
+      return {
+        ...currentShipping,
+        address: { ...currentShipping.address, ...details },
+      };
+    });
   }, []);
 
   const selectShipping = useCallback((option) => {
@@ -240,6 +260,7 @@ export function CartProvider({ children }) {
       clearCart,
       updateShippingCep,
       updateShippingAddress,
+      updateShippingDetails,
       selectShipping,
       openCart,
       closeCart,
@@ -259,6 +280,7 @@ export function CartProvider({ children }) {
       clearCart,
       updateShippingCep,
       updateShippingAddress,
+      updateShippingDetails,
       selectShipping,
       openCart,
       closeCart,
