@@ -5,8 +5,15 @@ import styles from "./ShirtMenu.module.css";
 
 const MENU_ESTRUTURA = [
   {
+    titulo: "Início",
+    slug: "inicio",
+    icon: "home",
+    path: "/",
+  },
+  {
     titulo: "Brasileiros",
     slug: "brasileiros",
+    icon: "br",
     subcategorias: [
       {
         nome: "Rio de Janeiro",
@@ -60,6 +67,7 @@ const MENU_ESTRUTURA = [
   {
     titulo: "Internacionais",
     slug: "internacionais",
+    icon: "globe",
     subcategorias: [
       {
         nome: "Bundesliga",
@@ -127,23 +135,15 @@ const MENU_ESTRUTURA = [
           { nome: "Napoli", slug: "napoli", escudo: "/escudos/napoli.png.png" },
         ],
       },
-      {
-        nome: "Libertadores",
-        slug: "libertadores",
-      },
-      {
-        nome: "UEFA Champions League",
-        slug: "uefa-champions-league",
-      },
-      {
-        nome: "Resto do Mundo",
-        slug: "resto-do-mundo",
-      },
+      { nome: "Libertadores", slug: "libertadores" },
+      { nome: "UEFA Champions League", slug: "uefa-champions-league" },
+      { nome: "Resto do Mundo", slug: "resto-do-mundo" },
     ],
   },
   {
     titulo: "Seleções",
     slug: "selecoes",
+    icon: "trophy",
     subcategorias: [
       { nome: "África", slug: "africa" },
       { nome: "América Sul/Norte", slug: "america-sul-norte" },
@@ -154,21 +154,85 @@ const MENU_ESTRUTURA = [
   {
     titulo: "Retrô",
     slug: "retro",
+    icon: "retro",
   },
   {
     titulo: "Femininas",
     slug: "femininas",
+    icon: "female",
   },
 ];
 
+const SHIRT_PATH_D =
+  "M 0 0.082 C 0.05 0.068 0.105 0.052 0.15 0.044 Q 0.335 0.088 0.515 0.044 C 0.605 0.058 0.705 0.088 0.785 0.138 C 0.855 0.205 0.892 0.315 0.912 0.425 L 0.735 0.448 L 0.735 0.985 Q 0.735 0.998 0.71 0.998 L 0.02 0.998 Q 0 0.998 0 0.985 Z";
+
+function CategoryIcon({ type }) {
+  switch (type) {
+    case "home":
+      return (
+        <svg viewBox="0 0 24 24" className={styles.pillIcon} fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z" />
+        </svg>
+      );
+    case "br":
+      return (
+        <svg viewBox="0 0 24 24" className={styles.pillIcon}>
+          <circle cx="12" cy="12" r="9.5" fill="#059669" stroke="#10B981" strokeWidth="1.5" />
+          <polygon points="12,5.5 18.5,12 12,18.5 5.5,12" fill="#FACC15" />
+          <circle cx="12" cy="12" r="3.2" fill="#1D4ED8" />
+        </svg>
+      );
+    case "globe":
+      return (
+        <svg viewBox="0 0 24 24" className={styles.pillIcon} fill="none" stroke="currentColor" strokeWidth="1.8">
+          <circle cx="12" cy="12" r="9" />
+          <ellipse cx="12" cy="12" rx="4" ry="9" />
+          <path d="M3.5 9h17M3.5 15h17" />
+        </svg>
+      );
+    case "trophy":
+      return (
+        <svg viewBox="0 0 24 24" className={styles.pillIcon} fill="none" stroke="currentColor" strokeWidth="1.8">
+          <path d="M8 4h8v6a4 4 0 0 1-8 0V4z" />
+          <path d="M8 6H5a2 2 0 0 0 0 4h3M16 6h3a2 2 0 0 1 0 4h-3M12 14v4M8 21h8" />
+        </svg>
+      );
+    case "retro":
+      return (
+        <svg viewBox="0 0 24 24" className={styles.pillIcon} fill="none" stroke="currentColor" strokeWidth="1.8">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+          <path d="M3 3v5h5M12 7v5l3 2" />
+        </svg>
+      );
+    case "female":
+      return (
+        <svg viewBox="0 0 24 24" className={styles.pillIcon} fill="none" stroke="currentColor" strokeWidth="1.8">
+          <circle cx="12" cy="9" r="5" />
+          <path d="M12 14v7M9 18h6" />
+        </svg>
+      );
+    default:
+      return null;
+  }
+}
+
 export default function ShirtMenu() {
+  // Estados Mobile
   const [isOpen, setIsOpen] = useState(false);
   const [categoriaAtiva, setCategoriaAtiva] = useState(null);
   const [subcategoriaAtiva, setSubcategoriaAtiva] = useState(null);
+
+  // Estado Desktop Mega Menu
+  const [desktopMenuIndex, setDesktopMenuIndex] = useState(null);
+
   const menuRef = useRef(null);
   const menuButtonRef = useRef(null);
-  const menuPanelRef = useRef(null);
-  const windTimelineRef = useRef(null);
+  const backdropRef = useRef(null);
+  const wrapperRef = useRef(null);
+  const sheenRef = useRef(null);
+  const megaMenuRef = useRef(null);
+  const hoverTimeoutRef = useRef(null);
+  const hasMountedRef = useRef(false);
   const navigate = useNavigate();
 
   const toggleMenu = () => {
@@ -181,6 +245,7 @@ export default function ShirtMenu() {
     setIsOpen(false);
     setCategoriaAtiva(null);
     setSubcategoriaAtiva(null);
+    setDesktopMenuIndex(null);
   };
 
   const handleToggleSubmenu = (index, e) => {
@@ -193,6 +258,50 @@ export default function ShirtMenu() {
     navigate(path);
   };
 
+  // Handlers Desktop (Hover com delay suave + Clique)
+  const handleDesktopEnter = (index, temSub) => {
+    if (hoverTimeoutRef.current) {
+      clearTimeout(hoverTimeoutRef.current);
+      hoverTimeoutRef.current = null;
+    }
+    setDesktopMenuIndex(temSub ? index : null);
+  };
+
+  const handleDesktopLeave = () => {
+    hoverTimeoutRef.current = setTimeout(() => {
+      setDesktopMenuIndex(null);
+    }, 180);
+  };
+
+  const handleDesktopClick = (item, index, temSub) => {
+    if (!temSub) {
+      handleNavegar(item.path || `/catalogo/${item.slug}`);
+      return;
+    }
+    setDesktopMenuIndex((prev) => (prev === index ? null : index));
+  };
+
+  // Destrava o scroll e fecha o menu mobile automaticamente ao mudar para Desktop (>= 1024px)
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(min-width: 1024px)");
+    const handleBreakpointChange = (e) => {
+      if (e.matches) {
+        setIsOpen(false);
+        setCategoriaAtiva(null);
+        setSubcategoriaAtiva(null);
+      } else {
+        setDesktopMenuIndex(null);
+      }
+    };
+
+    mediaQuery.addEventListener("change", handleBreakpointChange);
+    return () => {
+      mediaQuery.removeEventListener("change", handleBreakpointChange);
+      if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current);
+    };
+  }, []);
+
+  // Clique fora, tecla Esc e bloqueio de scroll no Mobile
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
 
@@ -203,15 +312,21 @@ export default function ShirtMenu() {
     };
 
     const handleKeyDown = (event) => {
-      if (event.key === "Escape" && isOpen) {
-        fecharMenu();
-        menuButtonRef.current?.focus();
+      if (event.key === "Escape") {
+        if (isOpen) {
+          fecharMenu();
+          menuButtonRef.current?.focus();
+        }
+        if (desktopMenuIndex !== null) {
+          setDesktopMenuIndex(null);
+        }
       }
     };
 
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+
     if (isOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
-      document.addEventListener("keydown", handleKeyDown);
       document.body.style.overflow = "hidden";
     }
 
@@ -220,110 +335,166 @@ export default function ShirtMenu() {
       document.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = previousOverflow;
     };
-  }, [isOpen]);
+  }, [isOpen, desktopMenuIndex]);
 
+  // Animação GSAP do Mega Menu Desktop
   useEffect(() => {
-    const button = menuButtonRef.current;
-    const panel = menuPanelRef.current;
-    if (!button || !panel) return undefined;
+    if (desktopMenuIndex === null || !megaMenuRef.current) return;
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReducedMotion) return;
 
-    const bars = button.querySelectorAll(`.${styles.bar}`);
-    const prefersReducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    const duration = prefersReducedMotion ? 0 : 0.28;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        megaMenuRef.current,
+        { opacity: 0, y: -10 },
+        { opacity: 1, y: 0, duration: 0.24, ease: "power2.out" }
+      );
+      gsap.fromTo(
+        `.${styles.megaColumn}`,
+        { opacity: 0, y: 8 },
+        { opacity: 1, y: 0, duration: 0.25, stagger: 0.035, ease: "power2.out" }
+      );
+    }, megaMenuRef);
 
-    windTimelineRef.current?.kill();
-    windTimelineRef.current = null;
+    return () => ctx.revert();
+  }, [desktopMenuIndex]);
 
-    gsap.to(bars[0], {
-      y: isOpen ? 8 : 0,
-      rotation: isOpen ? 45 : 0,
-      duration,
-      ease: "power2.inOut",
-    });
-    gsap.to(bars[1], {
-      opacity: isOpen ? 0 : 1,
-      scaleX: isOpen ? 0.5 : 1,
-      duration,
-      ease: "power2.inOut",
-    });
-    gsap.to(bars[2], {
-      y: isOpen ? -8 : 0,
-      rotation: isOpen ? -45 : 0,
-      duration,
-      ease: "power2.inOut",
-    });
+  // Animação GSAP do Menu Camisa Mobile
+  useEffect(() => {
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    if (isOpen && !prefersReducedMotion) {
-      windTimelineRef.current = gsap
-        .timeline({
-          repeat: -1,
-          repeatDelay: 0,
-        })
-        .to(panel, {
-          "--panel-x": "-0.6px",
-          "--panel-y": "-0.3px",
-          "--panel-rotation": "0.08deg",
-          "--panel-skew": "-0.1deg",
-          "--fold-position": "-25%",
-          "--fold-opacity": "0.2",
-          duration: 0.18,
-          ease: "power2.in",
-        })
-        .to(panel, {
-          "--panel-x": "2.2px",
-          "--panel-y": "0.4px",
-          "--panel-rotation": "-0.22deg",
-          "--panel-skew": "0.28deg",
-          "--fold-position": "55%",
-          "--fold-opacity": "0.72",
-          duration: 0.42,
-          ease: "sine.out",
-        })
-        .to(panel, {
-          "--panel-x": "-0.7px",
-          "--panel-y": "0.2px",
-          "--panel-rotation": "0.1deg",
-          "--panel-skew": "-0.14deg",
-          "--fold-position": "130%",
-          "--fold-opacity": "0.28",
-          duration: 0.58,
-          ease: "sine.inOut",
-        })
-        .to(panel, {
-          "--panel-x": "0px",
-          "--panel-y": "0px",
-          "--panel-rotation": "0deg",
-          "--panel-skew": "0deg",
-          "--fold-position": "170%",
-          "--fold-opacity": "0",
-          duration: 0.75,
-          ease: "sine.out",
+    const ctx = gsap.context(() => {
+      const bars = menuButtonRef.current?.querySelectorAll(`.${styles.bar}`);
+      const dur = prefersReducedMotion ? 0 : 0.28;
+
+      if (bars && bars.length === 3) {
+        gsap.to(bars[0], {
+          y: isOpen ? 7.5 : 0,
+          rotation: isOpen ? 45 : 0,
+          backgroundColor: isOpen ? "#10b981" : "#f9fafb",
+          duration: dur,
+          ease: "power2.inOut",
         });
-    } else {
-      gsap.to(panel, {
-        "--panel-x": "0px",
-        "--panel-y": "0px",
-        "--panel-rotation": "0deg",
-        "--panel-skew": "0deg",
-        "--fold-position": "-100%",
-        "--fold-opacity": "0",
-        duration: prefersReducedMotion ? 0 : 0.25,
-        ease: "sine.out",
-      });
-    }
+        gsap.to(bars[1], {
+          opacity: isOpen ? 0 : 1,
+          scaleX: isOpen ? 0.2 : 1,
+          duration: dur * 0.7,
+          ease: "power2.inOut",
+        });
+        gsap.to(bars[2], {
+          y: isOpen ? -7.5 : 0,
+          rotation: isOpen ? -45 : 0,
+          backgroundColor: isOpen ? "#10b981" : "#f9fafb",
+          duration: dur,
+          ease: "power2.inOut",
+        });
+      }
 
-    return () => {
-      gsap.killTweensOf(bars);
-      gsap.killTweensOf(panel);
-      windTimelineRef.current?.kill();
-      windTimelineRef.current = null;
-    };
+      if (isOpen) {
+        hasMountedRef.current = true;
+        const tl = gsap.timeline();
+
+        tl.to(
+          backdropRef.current,
+          {
+            autoAlpha: 1,
+            duration: prefersReducedMotion ? 0 : 0.25,
+            ease: "power2.out",
+          },
+          0
+        );
+
+        tl.fromTo(
+          wrapperRef.current,
+          {
+            xPercent: -100,
+            autoAlpha: 1,
+            rotation: prefersReducedMotion ? 0 : -1.8,
+            skewX: prefersReducedMotion ? 0 : 1.4,
+            transformOrigin: "15% 0%",
+          },
+          {
+            xPercent: 0,
+            autoAlpha: 1,
+            rotation: 0,
+            skewX: 0,
+            duration: prefersReducedMotion ? 0 : 0.72,
+            ease: prefersReducedMotion ? "none" : "elastic.out(1, 0.62)",
+          },
+          0
+        );
+
+        if (!prefersReducedMotion) {
+          tl.fromTo(
+            `.${styles.navPill}`,
+            { x: -18, opacity: 0 },
+            {
+              x: 0,
+              opacity: 1,
+              duration: 0.3,
+              stagger: 0.04,
+              ease: "power2.out",
+              clearProps: "transform,opacity",
+            },
+            0.12
+          );
+
+          tl.to(
+            wrapperRef.current,
+            {
+              x: 2.5,
+              rotation: -0.25,
+              skewX: 0.22,
+              duration: 2.4,
+              ease: "sine.inOut",
+              repeat: -1,
+              yoyo: true,
+            },
+            0.75
+          );
+
+          gsap.fromTo(
+            sheenRef.current,
+            { xPercent: -120, opacity: 0.14 },
+            {
+              xPercent: 140,
+              opacity: 0.34,
+              duration: 3.2,
+              ease: "sine.inOut",
+              repeat: -1,
+              yoyo: true,
+            }
+          );
+        }
+      } else {
+        const closeDur = !hasMountedRef.current || prefersReducedMotion ? 0 : 0.3;
+
+        gsap.to(wrapperRef.current, {
+          xPercent: -102,
+          rotation: 0,
+          skewX: 0,
+          autoAlpha: 0,
+          duration: closeDur,
+          ease: "power2.in",
+        });
+
+        gsap.to(backdropRef.current, {
+          autoAlpha: 0,
+          duration: closeDur,
+          ease: "power2.in",
+        });
+      }
+    }, menuRef);
+
+    return () => ctx.revert();
   }, [isOpen]);
+
+  const activeDesktopCategory =
+    desktopMenuIndex !== null ? MENU_ESTRUTURA[desktopMenuIndex] : null;
 
   return (
     <div className={styles.menuContainer} ref={menuRef}>
+      {/* ==================== BOTÃO MOBILE (< 1024px) ==================== */}
       <button
         ref={menuButtonRef}
         type="button"
@@ -338,89 +509,283 @@ export default function ShirtMenu() {
         <span className={styles.bar}></span>
       </button>
 
-      {isOpen && <div className={styles.backdrop} onClick={fecharMenu} />}
+      {/* ==================== BARRA HORIZONTAL DESKTOP (>= 1024px) ==================== */}
+      <nav
+        className={styles.desktopNavWrapper}
+        aria-label="Menu principal desktop"
+        onMouseLeave={handleDesktopLeave}
+      >
+        <ul className={styles.desktopNavList}>
+          {MENU_ESTRUTURA.map((item, index) => {
+            const temSub = item.subcategorias && item.subcategorias.length > 0;
+            const isActive = desktopMenuIndex === index;
 
+            if (item.path) {
+              return (
+                <li key={item.slug}>
+                  <Link
+                    to={item.path}
+                    className={styles.desktopNavItem}
+                    onMouseEnter={() => setDesktopMenuIndex(null)}
+                    onClick={fecharMenu}
+                  >
+                    {item.titulo}
+                  </Link>
+                </li>
+              );
+            }
+
+            return (
+              <li
+                key={item.slug}
+                onMouseEnter={() => handleDesktopEnter(index, temSub)}
+              >
+                <button
+                  type="button"
+                  className={`${styles.desktopNavItem} ${isActive ? styles.desktopNavItemActive : ""}`}
+                  onClick={() => handleDesktopClick(item, index, temSub)}
+                  aria-expanded={temSub ? isActive : undefined}
+                >
+                  <span>{item.titulo}</span>
+                  {temSub && (
+                    <svg
+                      viewBox="0 0 20 20"
+                      className={`${styles.desktopChevron} ${isActive ? styles.desktopChevronOpen : ""}`}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                    >
+                      <path d="M5 7.5l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+
+        {/* Painel Mega Menu Suspenso (igual referência, adaptado ao Dark Emerald) */}
+        {activeDesktopCategory && activeDesktopCategory.subcategorias && (
+          <div
+            ref={megaMenuRef}
+            className={styles.megaMenuPanel}
+            onMouseEnter={() => {
+              if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current);
+            }}
+            onMouseLeave={handleDesktopLeave}
+          >
+            <div className={styles.megaMenuInner}>
+              <div className={styles.megaMenuTopBar}>
+                <span className={styles.megaCategoryLabel}>
+                  CATÁLOGO / <strong>{activeDesktopCategory.titulo}</strong>
+                </span>
+                <button
+                  type="button"
+                  className={styles.megaViewAllBtn}
+                  onClick={() => handleNavegar(`/catalogo/${activeDesktopCategory.slug}`)}
+                >
+                  Ver todas em {activeDesktopCategory.titulo} →
+                </button>
+              </div>
+
+              <div className={styles.megaColumnsGrid}>
+                {activeDesktopCategory.subcategorias.map((sub) => (
+                  <div key={sub.slug} className={styles.megaColumn}>
+                    <button
+                      type="button"
+                      className={styles.megaSubHeader}
+                      onClick={() =>
+                        handleNavegar(`/catalogo/${activeDesktopCategory.slug}/${sub.slug}`)
+                      }
+                    >
+                      {sub.escudo ? (
+                        <img src={sub.escudo} alt="" className={styles.megaLeagueIcon} />
+                      ) : (
+                        <span className={styles.megaLeagueDot} aria-hidden="true">
+                          {sub.nome.slice(0, 2).toUpperCase()}
+                        </span>
+                      )}
+                      <span>{sub.nome}</span>
+                    </button>
+
+                    {sub.times && sub.times.length > 0 && (
+                      <ul className={styles.megaTeamList}>
+                        {sub.times.map((time) => (
+                          <li key={time.slug}>
+                            <button
+                              type="button"
+                              className={styles.megaTeamBtn}
+                              onClick={() =>
+                                handleNavegar(
+                                  `/catalogo/${activeDesktopCategory.slug}/${sub.slug}/${time.slug}`
+                                )
+                              }
+                            >
+                              {time.escudo ? (
+                                <img
+                                  src={time.escudo}
+                                  alt={time.nome}
+                                  className={styles.megaTeamIcon}
+                                />
+                              ) : (
+                                <span className={styles.megaTeamFallback}>
+                                  {time.nome.slice(0, 2).toUpperCase()}
+                                </span>
+                              )}
+                              <span>{time.nome}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </nav>
+
+      {/* ==================== GAVETA CAMISA MOBILE (< 1024px) ==================== */}
       <div
-        className={`${styles.menuWrapper} ${isOpen ? styles.active : ""}`}
+        ref={backdropRef}
+        className={styles.backdrop}
+        onClick={fecharMenu}
+        aria-hidden="true"
+      />
+
+      <aside
+        ref={wrapperRef}
+        className={styles.menuWrapper}
         id="shirt-menu-panel"
         aria-hidden={!isOpen}
         inert={!isOpen}
       >
-        <svg
-          className={styles.clipDefinition}
-          aria-hidden="true"
-          focusable="false"
-        >
-          <defs>
-            <clipPath
-              id="shirt-menu-silhouette"
-              clipPathUnits="objectBoundingBox"
-            >
-              <path d="M -0.03 0.08 C 0.04 0.05 0.18 -0.02 0.26 -0.05 C 0.42 -0.02 0.61 0.028 0.74 0.06 C 0.82 0.078 0.91 0.098 0.95 0.12 C 1.08 0.205 1.24 0.32 1.34 0.4 C 1.2 0.404 0.91 0.407 0.77 0.41 Q 0.78 0.42 0.78 0.44 L 0.78 0.97 Q 0.78 1.01 0.75 1 L 0.03 1.02 Q -0.005 1.02 0 0.98 C -0.01 0.72 -0.02 0.28 -0.03 0.08 Z" />
-            </clipPath>
-          </defs>
-        </svg>
-        <nav className={styles.menuDropdown} ref={menuPanelRef}>
-          <div className={styles.navContent}>
-            {subcategoriaAtiva ? (
-              <div className={styles.teamViewContainer}>
-                <button
-                  type="button"
-                  className={styles.backBtn}
-                  onClick={() => setSubcategoriaAtiva(null)}
-                >
-                  ‹ Voltar
-                </button>
+        <header className={styles.drawerHeader}>
+          <div className={styles.brandGroup}>
+            <span className={styles.brandTag}>CATÁLOGO</span>
+            <span className={styles.brandTitle}>
+              WM<span>_IMPORTS</span>
+            </span>
+          </div>
 
-                <div className={styles.teamHeaderRow}>
-                  {subcategoriaAtiva.sub.escudo && (
-                    <img
-                      src={subcategoriaAtiva.sub.escudo}
-                      alt=""
-                      className={styles.headerIcon}
-                    />
-                  )}
-                  <span>{subcategoriaAtiva.sub.nome}</span>
-                </div>
+          <button
+            type="button"
+            className={styles.closeCircleBtn}
+            onClick={fecharMenu}
+            aria-label="Fechar menu"
+          >
+            ✕
+          </button>
+        </header>
 
-                <div className={styles.teamList}>
-                  {subcategoriaAtiva.sub.times.map((time) => (
-                    <button
-                      key={time.slug}
-                      type="button"
-                      className={styles.teamItemBtn}
-                      onClick={() =>
-                        handleNavegar(
-                          `/catalogo/${subcategoriaAtiva.catSlug}/${subcategoriaAtiva.sub.slug}/${time.slug}`
-                        )
-                      }
-                    >
+        <div className={styles.shirtStage}>
+          <svg className={styles.clipDefinition} aria-hidden="true" focusable="false">
+            <defs>
+              <clipPath id="shirt-menu-silhouette" clipPathUnits="objectBoundingBox">
+                <path d={SHIRT_PATH_D} />
+              </clipPath>
+            </defs>
+          </svg>
+
+          <svg
+            className={styles.neonOutlineSvg}
+            viewBox="0 0 1 1"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path
+              d={SHIRT_PATH_D}
+              fill="none"
+              stroke="rgba(16, 185, 129, 0.7)"
+              strokeWidth="1.6"
+              vectorEffect="non-scaling-stroke"
+            />
+          </svg>
+
+          <nav className={styles.menuDropdown}>
+            <div className={styles.jerseyTextureLayer} aria-hidden="true" />
+            <div ref={sheenRef} className={styles.fabricSheen} aria-hidden="true" />
+            <div className={styles.jerseyVignette} aria-hidden="true" />
+
+            <div className={styles.navContent}>
+              {subcategoriaAtiva ? (
+                <div className={styles.teamViewContainer}>
+                  <button
+                    type="button"
+                    className={styles.backBtn}
+                    onClick={() => setSubcategoriaAtiva(null)}
+                  >
+                    <span>‹</span> Voltar para categorias
+                  </button>
+
+                  <div className={styles.teamHeaderRow}>
+                    {subcategoriaAtiva.sub.escudo && (
                       <img
-                        src={time.escudo}
-                        alt={time.nome}
-                        className={styles.teamIcon}
+                        src={subcategoriaAtiva.sub.escudo}
+                        alt=""
+                        className={styles.headerIcon}
                       />
-                      <span>{time.nome}</span>
-                    </button>
-                  ))}
+                    )}
+                    <span>{subcategoriaAtiva.sub.nome}</span>
+                  </div>
+
+                  <div className={styles.teamList}>
+                    {subcategoriaAtiva.sub.times.map((time) => (
+                      <button
+                        key={time.slug}
+                        type="button"
+                        className={styles.teamItemBtn}
+                        onClick={() =>
+                          handleNavegar(
+                            `/catalogo/${subcategoriaAtiva.catSlug}/${subcategoriaAtiva.sub.slug}/${time.slug}`
+                          )
+                        }
+                      >
+                        {time.escudo ? (
+                          <img
+                            src={time.escudo}
+                            alt={time.nome}
+                            className={styles.teamIcon}
+                          />
+                        ) : (
+                          <span className={styles.teamIconFallback}>
+                            {time.nome.slice(0, 2).toUpperCase()}
+                          </span>
+                        )}
+                        <span>{time.nome}</span>
+                        <span className={styles.subArrow}>›</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <>
-                <Link to="/" onClick={fecharMenu} className={styles.homeLink}>
-                  INÍCIO
-                </Link>
+              ) : (
+                <>
+                  {MENU_ESTRUTURA.map((item, index) => {
+                    const temSub = item.subcategorias && item.subcategorias.length > 0;
+                    const estaAberto = categoriaAtiva === index;
 
-                {MENU_ESTRUTURA.map((item, index) => {
-                  const temSub = item.subcategorias && item.subcategorias.length > 0;
-                  const estaAberto = categoriaAtiva === index;
+                    if (item.path) {
+                      return (
+                        <Link
+                          key={item.slug}
+                          to={item.path}
+                          onClick={fecharMenu}
+                          className={`${styles.navPill} ${styles.navPillActive}`}
+                        >
+                          <span className={styles.pillLeft}>
+                            <CategoryIcon type={item.icon} />
+                            <span>{item.titulo}</span>
+                          </span>
+                        </Link>
+                      );
+                    }
 
-                  return (
-                    <div key={item.slug} className={styles.menuGroup}>
-                      <div className={styles.categoryHeader}>
+                    return (
+                      <div key={item.slug} className={styles.menuGroup}>
                         <button
                           type="button"
-                          className={styles.mainCategoryBtn}
+                          className={`${styles.navPill} ${estaAberto ? styles.navPillExpanded : ""}`}
                           onClick={(e) => {
                             if (temSub) {
                               handleToggleSubmenu(index, e);
@@ -428,58 +793,76 @@ export default function ShirtMenu() {
                               handleNavegar(`/catalogo/${item.slug}`);
                             }
                           }}
+                          aria-expanded={temSub ? estaAberto : undefined}
                         >
-                          {item.titulo}
+                          <span className={styles.pillLeft}>
+                            <CategoryIcon type={item.icon} />
+                            <span>{item.titulo}</span>
+                          </span>
+
+                          {temSub && (
+                            <span
+                              className={`${styles.arrowIcon} ${estaAberto ? styles.arrowOpen : ""}`}
+                            >
+                              ›
+                            </span>
+                          )}
                         </button>
 
                         {temSub && (
-                          <button
-                            type="button"
-                            className={`${styles.arrowBtn} ${estaAberto ? styles.arrowOpen : ""}`}
-                            onClick={(e) => handleToggleSubmenu(index, e)}
-                            aria-label={`Ver subcategorias de ${item.titulo}`}
+                          <div
+                            className={`${styles.submenu} ${estaAberto ? styles.submenuVisible : ""}`}
                           >
-                            ›
-                          </button>
+                            {item.subcategorias.map((sub) => (
+                              <button
+                                key={sub.slug}
+                                type="button"
+                                className={styles.subItemBtn}
+                                onClick={() => {
+                                  if (sub.times && sub.times.length > 0) {
+                                    setSubcategoriaAtiva({
+                                      catSlug: item.slug,
+                                      sub,
+                                    });
+                                  } else {
+                                    handleNavegar(`/catalogo/${item.slug}/${sub.slug}`);
+                                  }
+                                }}
+                              >
+                                <span>{sub.nome}</span>
+                                {sub.times && sub.times.length > 0 && (
+                                  <span className={styles.subArrow}>›</span>
+                                )}
+                              </button>
+                            ))}
+                          </div>
                         )}
                       </div>
+                    );
+                  })}
+                </>
+              )}
+            </div>
 
-                      {temSub && (
-                        <div
-                          className={`${styles.submenu} ${estaAberto ? styles.submenuVisible : ""}`}
-                        >
-                          {item.subcategorias.map((sub) => (
-                            <button
-                              key={sub.slug}
-                              type="button"
-                              className={styles.subItemBtn}
-                              onClick={() => {
-                                if (sub.times && sub.times.length > 0) {
-                                  setSubcategoriaAtiva({
-                                    catSlug: item.slug,
-                                    sub,
-                                  });
-                                } else {
-                                  handleNavegar(`/catalogo/${item.slug}/${sub.slug}`);
-                                }
-                              }}
-                            >
-                              <span>{sub.nome}</span>
-                              {sub.times && sub.times.length > 0 && (
-                                <span className={styles.subArrow}>›</span>
-                              )}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </>
-            )}
-          </div>
-        </nav>
-      </div>
+            <footer className={styles.drawerFooter}>
+              <div className={styles.quickLinksRow}>
+                <button type="button" onClick={() => handleNavegar("/carrinho")}>
+                  CARRINHO
+                </button>
+                <span>•</span>
+                <button type="button" onClick={() => handleNavegar("/meus-pedidos")}>
+                  MEUS PEDIDOS
+                </button>
+              </div>
+              <div className={styles.trustBadge}>
+                <span>✓ ENTREGA BRASIL</span>
+                <span>•</span>
+                <span>COMPRA SEGURA</span>
+              </div>
+            </footer>
+          </nav>
+        </div>
+      </aside>
     </div>
   );
 }
