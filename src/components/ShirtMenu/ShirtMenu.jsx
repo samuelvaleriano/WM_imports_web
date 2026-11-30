@@ -234,6 +234,9 @@ export default function ShirtMenu() {
   const hoverTimeoutRef = useRef(null);
   const hasMountedRef = useRef(false);
   const navigate = useNavigate();
+  const { user, isAuthenticated } = useAuth();
+  const isLojista =
+    isAuthenticated && (user?.role === "admin" || user?.role === "lojista");
 
   const toggleMenu = () => {
     setIsOpen((prev) => !prev);

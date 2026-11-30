@@ -1,11 +1,14 @@
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import HomePage from '../pages/HomePage/HomePage.jsx';
 import CreatePage from '../pages/CreatePage/CreatePage.jsx';
-import DetailsPage from '../pages/DetailsPage/DetailsPage.jsx';
+import ProductDetailsPage from '../pages/ProductDetailsPage/ProductDetailsPage.jsx';
 import ErrorPage from '../pages/ErrorPage/ErrorPage.jsx';
 import CatalogPage from '../pages/CatalogPage/CatalogPage.jsx';
 import { Login } from '../pages/Login/Login.jsx';
 import { Register } from '../pages/Register/Register.jsx';
+import AdminDashboard from '../pages/AdminDashboard/AdminDashboard.jsx';
+import BannerEditor from '../pages/BannerEditor/BannerEditor.jsx';
+import CheckoutPage, { CheckoutSuccessPage } from '../pages/CheckoutPage/CheckoutPage.jsx';
 
 
 import ProtectedRoute from '../components/ProtectedRoute/ProtectedRoute.jsx';
@@ -21,7 +24,7 @@ const router = createBrowserRouter([
   },
   {
     path: "/produto/:id",
-    element: <DetailsPage />,
+    element: <ProductDetailsPage />,
     errorElement: <ErrorPage />,
   },
   
@@ -64,7 +67,15 @@ const router = createBrowserRouter([
     path: "/checkout",
     element: (
       <ProtectedRoute>
-        <HomePage />
+        <CheckoutPage />
+      </ProtectedRoute>
+    ),
+  },
+  {
+    path: "/checkout/sucesso",
+    element: (
+      <ProtectedRoute>
+        <CheckoutSuccessPage />
       </ProtectedRoute>
     ),
   },
@@ -78,7 +89,7 @@ const router = createBrowserRouter([
     children: [
       {
         path: "/admin",
-        element: <HomePage />,
+        element: <AdminDashboard />,
       },
       {
         path: "/admin/produtos",
@@ -91,6 +102,10 @@ const router = createBrowserRouter([
       {
         path: "/admin/produtos/editar/:id",
         element: <CreatePage />,
+      },
+      {
+        path: "/admin/banner",
+        element: <BannerEditor />,
       },
       {
         path: "/admin/pedidos",

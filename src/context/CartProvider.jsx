@@ -103,6 +103,17 @@ export function CartProvider({ children }) {
       produto.imagem_url ||
       produto.imagem_capa ||
       produto.imagem;
+    const variacao = Array.isArray(produto.variacoes)
+      ? produto.variacoes.find(
+          (item) => String(item.tamanho) === tamanhoSelecionado,
+        )
+      : null;
+    const variacaoId = variacao?.id ?? variacao?.variacao_id;
+    const estoque = Number(variacao?.estoque);
+
+    if (variacao && estoque <= 0) {
+      throw new Error('Este tamanho está sem estoque no momento.');
+    }
 
     setCart((currentCart) => {
       const existingItem = currentCart.find((item) =>
@@ -111,7 +122,14 @@ export function CartProvider({ children }) {
       if (existingItem) {
         return currentCart.map((item) =>
           sameCartItem(item, produto.id, tamanhoSelecionado)
-            ? { ...item, quantidade: item.quantidade + 1 }
+            ? {
+                ...item,
+                variacaoId: variacaoId ?? item.variacaoId,
+                estoque: Number.isFinite(estoque) ? estoque : item.estoque,
+                quantidade: Number.isFinite(estoque)
+                  ? Math.min(item.quantidade + 1, estoque)
+                  : item.quantidade + 1,
+              }
             : item,
         );
       }
@@ -124,6 +142,8 @@ export function CartProvider({ children }) {
           nome: produto.nome || 'Camisa de futebol',
           imagemUrl,
           tamanho: tamanhoSelecionado,
+          variacaoId,
+          estoque: Number.isFinite(estoque) ? estoque : undefined,
           preco,
           quantidade: 1,
         },
@@ -146,7 +166,13 @@ export function CartProvider({ children }) {
     setCart((currentCart) =>
       currentCart.map((item) =>
         sameCartItem(item, produtoId, tamanhoSelecionado)
-          ? { ...item, quantidade: novaQuantidade }
+          ? {
+              ...item,
+              quantidade:
+                Number.isFinite(Number(item.estoque)) && Number(item.estoque) > 0
+                  ? Math.min(novaQuantidade, Number(item.estoque))
+                  : novaQuantidade,
+            }
           : item,
       ),
     );
@@ -166,11 +192,31 @@ export function CartProvider({ children }) {
   }, []);
 
   const updateShippingAddress = useCallback((address) => {
-    setShipping((currentShipping) => ({
-      ...currentShipping,
-      cep: address.cep.replace(/\D/g, ''),
-      address,
-    }));
+    setShipping((currentShipping) => {
+      const cep = address.cep.replace(/\D/g, '');
+      const sameAddress = currentShipping.cep === cep;
+      return {
+        ...currentShipping,
+        cep,
+        address: {
+          ...address,
+          numero: sameAddress ? currentShipping.address?.numero || '' : '',
+          complemento: sameAddress
+            ? currentShipping.address?.complemento || ''
+            : '',
+        },
+      };
+    });
+  }, []);
+
+  const updateShippingDetails = useCallback((details) => {
+    setShipping((currentShipping) => {
+      if (!currentShipping.address) return currentShipping;
+      return {
+        ...currentShipping,
+        address: { ...currentShipping.address, ...details },
+      };
+    });
   }, []);
 
   const selectShipping = useCallback((option) => {
@@ -214,6 +260,7 @@ export function CartProvider({ children }) {
       clearCart,
       updateShippingCep,
       updateShippingAddress,
+      updateShippingDetails,
       selectShipping,
       openCart,
       closeCart,
@@ -233,6 +280,7 @@ export function CartProvider({ children }) {
       clearCart,
       updateShippingCep,
       updateShippingAddress,
+      updateShippingDetails,
       selectShipping,
       openCart,
       closeCart,
