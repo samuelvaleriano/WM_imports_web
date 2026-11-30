@@ -53,4 +53,4 @@ src/
 ├── services/       # Serviços e chamadas HTTP (Axios, API ViaCEP)
 ├── styles/         # Arquivos de estilização e temas do CSS
 ├── App.jsx         # Definição e proteção das rotas
-└── main.jsx        # Ponto de entrada do React
+└── main.jsx        # Ponto de entrada do React.
