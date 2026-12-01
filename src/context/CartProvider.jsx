@@ -183,12 +183,14 @@ export function CartProvider({ children }) {
   }, []);
 
   const updateShippingCep = useCallback((cep) => {
-    setShipping((currentShipping) => ({
-      cep,
-      address: currentShipping.cep === cep ? currentShipping.address : null,
-      option:
-        currentShipping.cep === cep ? currentShipping.option : null,
-    }));
+    setShipping((currentShipping) => {
+      if (currentShipping.cep === cep) return currentShipping;
+      return {
+        cep,
+        address: null,
+        option: null,
+      };
+    });
   }, []);
 
   const updateShippingAddress = useCallback((address) => {
@@ -225,6 +227,12 @@ export function CartProvider({ children }) {
       option: { ...option },
     }));
   }, []);
+  const clearSelectedShipping = useCallback(() => {
+    setShipping((currentShipping) => ({
+      ...currentShipping,
+      option: null,
+    }));
+  }, []);
 
   const openCart = useCallback(() => setIsCartOpen(true), []);
   const closeCart = useCallback(() => setIsCartOpen(false), []);
@@ -240,7 +248,7 @@ export function CartProvider({ children }) {
       ? 0
       : Number(shipping.option.price)
     : 0;
-  const total = subtotal + shippingCost;
+  const total = Number((subtotal + shippingCost).toFixed(2));
 
   const value = useMemo(
     () => ({
@@ -262,6 +270,7 @@ export function CartProvider({ children }) {
       updateShippingAddress,
       updateShippingDetails,
       selectShipping,
+      clearSelectedShipping,
       openCart,
       closeCart,
     }),
@@ -282,6 +291,7 @@ export function CartProvider({ children }) {
       updateShippingAddress,
       updateShippingDetails,
       selectShipping,
+      clearSelectedShipping,
       openCart,
       closeCart,
     ],

@@ -10,6 +10,20 @@ import { deleteProduct, updateProduct, uploadProductImage } from "../../services
 import { toast } from "react-toastify";
 import styles from "./HomePage.module.css";
 
+function getErrorMessage(error, fallback) {
+  const { detail } = error.response?.data || {};
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) => item?.msg || item?.message || JSON.stringify(item))
+      .join("; ");
+  }
+  if (detail && typeof detail === "object") {
+    return detail.message || detail.msg || JSON.stringify(detail);
+  }
+  return error.message || fallback;
+}
+
 export default function HomePage() {
   const [produtos, setProdutos] = useState([]);
   const [categoriaAtiva, setCategoriaAtiva] = useState("todas");
@@ -45,7 +59,7 @@ export default function HomePage() {
       toast.success("Produto atualizado com sucesso.");
     } catch (error) {
       console.error("Erro ao atualizar produto:", error);
-      toast.error(error.response?.data?.detail || "Não foi possível atualizar o produto.");
+      toast.error(getErrorMessage(error, "Não foi possível atualizar o produto."));
       throw error;
     }
   };
@@ -57,7 +71,7 @@ export default function HomePage() {
       toast.success("Produto excluído com sucesso.");
     } catch (error) {
       console.error("Erro ao excluir produto:", error);
-      toast.error(error.response?.data?.detail || "Não foi possível excluir o produto.");
+      toast.error(getErrorMessage(error, "Não foi possível excluir o produto."));
     }
   };
 

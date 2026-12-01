@@ -1,4 +1,12 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import {
   FiArrowLeft,
@@ -12,10 +20,19 @@ import { toast } from 'react-toastify';
 import CartDrawer from '../../components/CartDrawer/CartDrawer.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useCart } from '../../context/useCart.js';
+import { normalizeCep } from '../../services/shippingService.js';
 import { api } from '../../services/api.js';
 import styles from './CheckoutPage.module.css';
 
-const publicKey = import.meta.env.VITE_MP_PUBLIC_KEY;
+const publicKey = import.meta.env.DEV
+  ? import.meta.env.VITE_MP_PUBLIC_KEY_TEST || import.meta.env.VITE_MP_PUBLIC_KEY
+  : import.meta.env.VITE_MP_PUBLIC_KEY;
+const needsTestKeyInDevelopment =
+  import.meta.env.DEV && publicKey?.startsWith('APP_USR-');
+const PAYMENT_REQUEST_TIMEOUT_MS = 15000;
+const CARD_PAYMENT_CUSTOMIZATION = {
+  visual: { style: { theme: 'dark' } },
+};
 const CardPayment = lazy(async () => {
   const sdk = await import('@mercadopago/sdk-react');
   if (publicKey) sdk.initMercadoPago(publicKey, { locale: 'pt-BR' });
@@ -86,6 +103,14 @@ function formatCpf(value) {
     .replace(/\.(\d{3})(\d)/, '.$1-$2');
 }
 
+function normalizeBuyerName(value) {
+  return String(value || '').trim().replace(/\s+/g, ' ');
+}
+
+function isFullBuyerName(value) {
+  return normalizeBuyerName(value).split(' ').filter(Boolean).length >= 2;
+}
+
 function isValidCpf(value) {
   const cpf = value.replace(/\D/g, '');
   if (cpf.length !== 11 || /^(\d)\1{10}$/.test(cpf)) return false;
@@ -109,9 +134,14 @@ function getErrorMessage(error, fallback) {
   const detail = error.response?.data?.detail;
   if (typeof detail === 'string') return detail;
   if (Array.isArray(detail)) {
-    return detail.map((item) => item.msg).filter(Boolean).join(' ');
+    return detail
+      .map((item) => item?.msg || item?.message || JSON.stringify(item))
+      .join(' ');
   }
-  return fallback;
+  if (detail && typeof detail === 'object') {
+    return detail.message || detail.msg || JSON.stringify(detail);
+  }
+  return error.message || fallback;
 }
 
 function getPaymentDetails(data) {
@@ -126,7 +156,11 @@ function getPaymentDetails(data) {
     {};
 
   return {
-    id: payment.payment_id ?? payment.id_pagamento ?? payment.id,
+    id:
+      payment.payment_id ??
+      payment.pedido_id ??
+      payment.id_pagamento ??
+      payment.id,
     status: payment.status || payment.payment_status || 'pending',
     qrCode:
       payment.pix_qr_code ||
@@ -219,6 +253,16 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
     openCart,
     updateShippingDetails,
   } = useCart();
+  const [buyerName, setBuyerName] = useState(() =>
+    normalizeBuyerName(
+      user?.nome_completo ||
+        user?.nomeCompleto ||
+        user?.full_name ||
+        user?.fullName ||
+        user?.nome ||
+        user?.name,
+    ),
+  );
   const [cpf, setCpf] = useState('');
   const [payment, setPayment] = useState(() =>
     resetPendingPayment ? null : loadPendingPayment(),
@@ -227,27 +271,93 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
     !resetPendingPayment && payment?.method === 'cartao' ? 'cartao' : 'pix',
   );
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const cardSubmissionDataRef = useRef(null);
+  const cardSetupErrorReportedRef = useRef(false);
+  const pixFallbackCodeRef = useRef(null);
   const [copied, setCopied] = useState(false);
   const [statusError, setStatusError] = useState('');
 
-  const buyerName = user?.nome || user?.name || '';
-  const buyerEmail = user?.email || '';
+  const normalizedBuyerName = normalizeBuyerName(buyerName);
+  const buyerNameValid = isFullBuyerName(normalizedBuyerName);
+  const buyerEmail = String(user?.email || '').trim().toLowerCase();
   const visibleStatusError = statusError || payment?.pollingError || '';
   const cpfDigits = cpf.replace(/\D/g, '');
   const hasVariationIds = cart.every(
     (item) =>
       Number.isInteger(Number(item.variacaoId)) && Number(item.variacaoId) > 0,
   );
-  const checkoutItems = cart.map((item) => ({
-    variacao_id: Number(item.variacaoId),
-    quantidade: item.quantidade,
-  }));
+  const checkoutItems = useMemo(
+    () =>
+      cart.map((item) => ({
+        variacao_id: Number(item.variacaoId),
+        quantidade: item.quantidade,
+      })),
+    [cart],
+  );
+  const paymentSubtotal = Number(subtotal.toFixed(2));
+  const paymentShippingCost = Number(shippingCost.toFixed(2));
+  const paymentTotal = Number((paymentSubtotal + paymentShippingCost).toFixed(2));
+  const shippingOptionId = selectedShipping?.id || '';
+  const paymentCep = normalizeCep(selectedShipping?.cep || shippingCep);
+  const paymentShippingDetails = useMemo(
+    () => ({
+      valor_total: paymentTotal,
+      subtotal: paymentSubtotal,
+      valor_frete: paymentShippingCost,
+      frete_opcao: shippingOptionId,
+      cep: paymentCep,
+    }),
+    [
+      paymentTotal,
+      paymentSubtotal,
+      paymentShippingCost,
+      shippingOptionId,
+      paymentCep,
+    ],
+  );
+  const cardInitialization = useMemo(
+    () => ({
+      amount: paymentTotal,
+      payer: {
+        email: buyerEmail,
+        identification: { type: 'CPF', number: cpfDigits },
+      },
+    }),
+    [paymentTotal, buyerEmail, cpfDigits],
+  );
   const shippingSelected = Boolean(selectedShipping);
   const { value: enderecoEntrega, error: enderecoEntregaError } =
     buildDeliveryAddress(selectedShipping, shippingAddress, shippingCep);
-  const canPay =
-    shippingSelected && shippingCost === 0 && Boolean(enderecoEntrega);
+  const canPay = shippingSelected && Boolean(enderecoEntrega);
   const buyerCpfValid = isValidCpf(cpfDigits);
+  useEffect(() => {
+    cardSubmissionDataRef.current = {
+      buyerNameValid,
+      buyerCpfValid,
+      canPay,
+      hasVariationIds,
+      enderecoEntrega,
+      enderecoEntregaError,
+      checkoutItems,
+      paymentShippingDetails,
+      cpfDigits,
+      normalizedBuyerName,
+      buyerEmail,
+    };
+  }, [
+    buyerNameValid,
+    buyerCpfValid,
+    canPay,
+    hasVariationIds,
+    enderecoEntrega,
+    enderecoEntregaError,
+    checkoutItems,
+    paymentShippingDetails,
+    cpfDigits,
+    normalizedBuyerName,
+    buyerEmail,
+  ]);
   const pixAwaitingPayment =
     payment?.method === 'pix' &&
     Boolean(payment.qrCode || payment.qrCodeBase64) &&
@@ -363,6 +473,11 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
   }, [payment]);
 
   const createPixPayment = async () => {
+    if (submittingRef.current) return;
+    if (!buyerNameValid) {
+      toast.error('Informe seu nome e sobrenome completos antes de gerar o PIX.');
+      return;
+    }
     if (!buyerCpfValid) {
       toast.error('Informe um CPF válido para gerar o PIX.');
       return;
@@ -371,9 +486,7 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
       toast.error(
         !shippingSelected
           ? 'Selecione uma opção de frete antes de pagar.'
-          : shippingCost > 0
-            ? 'O backend ainda não inclui frete pago no valor do pedido. Selecione frete grátis para pagar.'
-            : enderecoEntregaError,
+          : enderecoEntregaError,
       );
       return;
     }
@@ -382,16 +495,22 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     setStatusError('');
     try {
-      const { data } = await api.post('/pagamentos/pix', {
-        itens: checkoutItems,
-        cpf: cpfDigits,
-        endereco_entrega: enderecoEntrega,
-        nome: buyerName,
-        email: buyerEmail,
-      });
+      const { data } = await api.post(
+        '/pagamentos/pix',
+        {
+          itens: checkoutItems,
+          ...paymentShippingDetails,
+          cpf: cpfDigits,
+          endereco_entrega: enderecoEntrega,
+          nome: normalizedBuyerName,
+          email: buyerEmail,
+        },
+        { timeout: PAYMENT_REQUEST_TIMEOUT_MS },
+      );
       const details = getPaymentDetails(data);
       if (!details.id) {
         throw new Error('A API não retornou o identificador do pagamento PIX.');
@@ -404,32 +523,64 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
         getErrorMessage(error, error.message || 'Não foi possível gerar o PIX.'),
       );
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
-  const submitCardPayment = async (formData) => {
-    if (!buyerCpfValid || !canPay || !hasVariationIds) {
+  const submitCardPayment = useCallback(async (formData) => {
+    if (submittingRef.current) return;
+    const submissionData = cardSubmissionDataRef.current;
+    if (!submissionData) return;
+    if (!submissionData.buyerNameValid) {
+      toast.error('Informe seu nome e sobrenome completos antes de pagar.');
+      return;
+    }
+    if (
+      !submissionData.buyerCpfValid ||
+      !submissionData.canPay ||
+      !submissionData.hasVariationIds
+    ) {
       toast.error(
-        !enderecoEntrega
-          ? enderecoEntregaError || 'Confira o endereço de entrega.'
+        !submissionData.enderecoEntrega
+          ? submissionData.enderecoEntregaError || 'Confira o endereço de entrega.'
           : 'Confira o CPF, o frete e os itens do pedido antes de pagar.',
       );
       return;
     }
+    const token = String(formData?.token || '').trim();
+    const installments = Number(formData?.installments);
+    const paymentMethodId = String(formData?.payment_method_id || '').trim();
+    if (
+      !token ||
+      !Number.isInteger(installments) ||
+      installments < 1 ||
+      !paymentMethodId
+    ) {
+      toast.error('Confira os dados do cartão antes de enviar o pagamento.');
+      return;
+    }
 
+    submittingRef.current = true;
     setSubmitting(true);
     setStatusError('');
     try {
       const payload = {
-        itens: checkoutItems,
-        cpf: cpfDigits,
-        endereco_entrega: enderecoEntrega,
-        token: formData.token,
-        installments: formData.installments,
-        payment_method_id: formData.payment_method_id,
+        itens: submissionData.checkoutItems,
+        ...submissionData.paymentShippingDetails,
+        cpf: submissionData.cpfDigits,
+        endereco_entrega: submissionData.enderecoEntrega,
+        nome: submissionData.normalizedBuyerName,
+        email: submissionData.buyerEmail,
+        token,
+        installments,
+        payment_method_id: paymentMethodId,
       };
-      const { data } = await api.post('/pagamentos/cartao', payload);
+      const { data } = await api.post(
+        '/pagamentos/cartao',
+        payload,
+        { timeout: PAYMENT_REQUEST_TIMEOUT_MS },
+      );
       const details = getPaymentDetails(data);
       if (!details.id) {
         throw new Error('A API não retornou o identificador do pagamento.');
@@ -445,18 +596,55 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
         ),
       );
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
+  }, [showSuccess]);
+
+  const handleCardReady = useCallback(() => {
+    cardSetupErrorReportedRef.current = false;
+  }, []);
+
+  const handleCardError = useCallback((error) => {
+    if (cardSetupErrorReportedRef.current) return;
+    cardSetupErrorReportedRef.current = true;
+    console.error('Erro no formulário do Mercado Pago:', error);
+    toast.error(
+      'Não foi possível carregar os campos seguros do cartão. Verifique a chave pública, o domínio autorizado e se o navegador ou a rede não está bloqueando o Mercado Pago.',
+    );
+  }, []);
+
+  const copyFallbackPixCode = () => {
+    const textarea = pixFallbackCodeRef.current;
+    if (!textarea) return false;
+    textarea.focus();
+    textarea.select();
+    textarea.setSelectionRange(0, textarea.value.length);
+    return document.execCommand('copy');
   };
 
   const copyPixCode = async () => {
     if (!payment?.qrCode) return;
     try {
-      await navigator.clipboard.writeText(payment.qrCode);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(payment.qrCode);
+      } else if (!copyFallbackPixCode()) {
+        throw new Error('O navegador não permitiu copiar o código PIX.');
+      }
       setCopied(true);
       toast.success('Código PIX copiado.');
       window.setTimeout(() => setCopied(false), 2000);
     } catch (error) {
+      try {
+        if (copyFallbackPixCode()) {
+          setCopied(true);
+          toast.success('Código PIX copiado.');
+          window.setTimeout(() => setCopied(false), 2000);
+          return;
+        }
+      } catch (fallbackError) {
+        console.error('A cópia de fallback do código PIX falhou:', fallbackError);
+      }
       console.error('Não foi possível copiar o código PIX:', error);
       toast.error('Não foi possível copiar. Selecione e copie o código manualmente.');
     }
@@ -472,7 +660,7 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
   const pixImageSource = payment?.qrCodeBase64
     ? payment.qrCodeBase64.startsWith('data:')
       ? payment.qrCodeBase64
-      : `data:image/jpeg;base64,${payment.qrCodeBase64}`
+      : `data:image/png;base64,${payment.qrCodeBase64}`
     : '';
 
   return (
@@ -518,8 +706,24 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
 
               <div className={styles.buyerFields}>
                 <label>
-                  Nome
-                  <input value={buyerName} readOnly placeholder="Nome da conta" />
+                  Nome completo <span>obrigatório</span>
+                  <input
+                    autoComplete="name"
+                    value={buyerName}
+                    onChange={(event) => {
+                      setBuyerName(event.target.value);
+                      setStatusError('');
+                    }}
+                    disabled={submitting || pixAwaitingPayment}
+                    placeholder="Seu nome e sobrenome"
+                    aria-invalid={!buyerNameValid}
+                    aria-describedby="buyer-name-error"
+                  />
+                  {!buyerNameValid && (
+                    <small className={styles.fieldError} id="buyer-name-error">
+                      Informe seu nome e sobrenome conforme o cadastro.
+                    </small>
+                  )}
                 </label>
                 <label>
                   E-mail
@@ -590,13 +794,6 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
                     Informar CEP e escolher frete
                   </button>
                 </div>
-              )}
-              {shippingSelected && shippingCost > 0 && (
-                <p className={styles.notice} role="alert">
-                  A API atual não inclui o custo do frete no pagamento. Para evitar
-                  divergência no valor cobrado, o pagamento fica indisponível enquanto
-                  o frete tiver custo; pedidos com frete grátis podem prosseguir.
-                </p>
               )}
               <section className={styles.deliveryAddress} aria-labelledby="delivery-address-title">
                 <div className={styles.deliveryHeading}>
@@ -746,6 +943,14 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
                         <FiCopy size={16} />
                         {copied ? 'Copiado' : 'Copiar código PIX'}
                       </button>
+                      <textarea
+                        ref={pixFallbackCodeRef}
+                        className={styles.pixCopyFallback}
+                        value={payment.qrCode}
+                        readOnly
+                        aria-hidden="true"
+                        tabIndex={-1}
+                      />
                     </>
                   )}
                   {!payment.qrCode && !payment.qrCodeBase64 && (
@@ -775,6 +980,7 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
                   onClick={createPixPayment}
                   disabled={
                     submitting ||
+                    !buyerNameValid ||
                     !buyerCpfValid ||
                     !canPay ||
                     !hasVariationIds
@@ -801,18 +1007,24 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
                       Configure <code>VITE_MP_PUBLIC_KEY</code> no arquivo de ambiente
                       do frontend para habilitar o pagamento com cartão.
                     </p>
+                  ) : needsTestKeyInDevelopment ? (
+                    <p className={styles.notice} role="alert">
+                      O ambiente local está usando uma chave de produção. Configure
+                      <code> VITE_MP_PUBLIC_KEY_TEST</code> com a chave pública de
+                      teste do Mercado Pago (<code>TEST-...</code>) no ambiente de
+                      desenvolvimento para carregar os campos seguros.
+                    </p>
                   ) : !shippingSelected ? (
                     <p className={styles.hint}>
                       Selecione uma opção de frete no carrinho para continuar.
                     </p>
-                  ) : shippingCost > 0 ? (
-                    <p className={styles.hint}>
-                      O pagamento com frete pago ficará disponível quando a API aceitar
-                      esse custo no pedido.
-                    </p>
                   ) : !enderecoEntrega ? (
                     <p className={styles.notice} role="alert">
                       {enderecoEntregaError}
+                    </p>
+                  ) : !buyerNameValid ? (
+                    <p className={styles.hint}>
+                      Informe seu nome completo acima para carregar o formulário seguro.
                     </p>
                   ) : !buyerCpfValid ? (
                     <p className={styles.hint}>
@@ -821,24 +1033,20 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
                   ) : (
                     <Suspense fallback={<p className={styles.hint}>Carregando pagamento seguro...</p>}>
                       <CardPayment
-                        initialization={{
-                          amount: total,
-                          payer: {
-                            email: buyerEmail,
-                            identification: { type: 'CPF', number: cpfDigits },
-                          },
-                        }}
-                        customization={{
-                          visual: { style: { theme: 'dark' } },
-                        }}
+                        initialization={cardInitialization}
+                        customization={CARD_PAYMENT_CUSTOMIZATION}
                         locale="pt-BR"
                         onSubmit={submitCardPayment}
-                        onError={(error) => {
-                          console.error('Erro no formulário do Mercado Pago:', error);
-                          toast.error('O formulário de cartão não pôde ser carregado.');
-                        }}
+                        onReady={handleCardReady}
+                        onError={handleCardError}
                       />
                     </Suspense>
+                  )}
+                  {submitting && (
+                    <div className={styles.paymentLoading} role="status">
+                      <FiLoader className={styles.spinner} size={17} />
+                      Processando pagamento...
+                    </div>
                   )}
                 </div>
               )}

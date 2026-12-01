@@ -39,7 +39,9 @@ export async function uploadProductImage(file) {
   const response = await api.post("/admin/upload", formData, {
     headers: { "Content-Type": "multipart/form-data" },
   });
-  return response.data.imagem_url || response.data.url;
+  const imageUrl = response.data.imagem_url || response.data.url;
+  if (!imageUrl) throw new Error("A API não retornou a URL da imagem.");
+  return imageUrl;
 }
 
 export async function getHeroBanner() {

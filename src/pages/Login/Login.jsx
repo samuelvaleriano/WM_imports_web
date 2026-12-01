@@ -46,9 +46,23 @@ export function Login({ onSuccess, onNavigateToRegister }) {
 
       const jwtToken = response?.access_token || response?.token;
 
-      const userData = response?.user || response?.usuario || {
-        email: formData.email,
-        nome: response?.nome || formData.email.split("@")[0]
+      const responseUser = response?.user || response?.usuario || {};
+      const userData = {
+        ...responseUser,
+        email: responseUser.email || formData.email,
+        nome:
+          responseUser.nome_completo ||
+          responseUser.nomeCompleto ||
+          responseUser.full_name ||
+          responseUser.fullName ||
+          responseUser.nome ||
+          responseUser.name ||
+          response?.nome_completo ||
+          response?.nomeCompleto ||
+          response?.full_name ||
+          response?.fullName ||
+          response?.nome ||
+          formData.email.split("@")[0],
       };
       const returnedRole = userData.role || response?.role;
       const isLojista = returnedRole === "admin" || returnedRole === "lojista";
