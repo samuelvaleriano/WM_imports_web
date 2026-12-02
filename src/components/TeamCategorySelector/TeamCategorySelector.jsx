@@ -198,7 +198,10 @@ export function TeamCategorySelector() {
 
   const handleTimeClick = (timeId) => {
     if (hasMovedRef.current || isSwitching) return;
-    navigate(`/produtos?time=${timeId}`);
+    const time = timesAtuais.find((team) => team.id === timeId);
+    const searchParams = new URLSearchParams({ time: timeId });
+    if (time) searchParams.set('timeNome', time.nome);
+    navigate(`/catalogo?${searchParams.toString()}`);
   };
 
   return (

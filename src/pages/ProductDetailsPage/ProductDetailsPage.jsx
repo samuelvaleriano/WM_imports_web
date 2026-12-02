@@ -1,12 +1,21 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { FiArrowLeft, FiCheck, FiShoppingBag, FiZap } from 'react-icons/fi';
+import {
+  FiArrowLeft,
+  FiCheck,
+  FiShoppingBag,
+  FiX,
+  FiZap,
+  FiZoomIn,
+  FiZoomOut,
+} from 'react-icons/fi';
 import { toast } from 'react-toastify';
 import Footer from '../../components/Footer/Footer.jsx';
 import { Header } from '../../components/Header/Header.jsx';
 import Product3DViewer from '../../components/Product3DViewer/Product3DViewer.jsx';
 import { useCart } from '../../context/useCart.js';
-import { api } from '../../services/api.js';
+import { getProduct } from '../../services/productService.js';
+import { subscribeToStoreDataChanged } from '../../services/storeRefresh.js';
 import styles from './ProductDetailsPage.module.css';
 
 const SIZE_ORDER = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XGG', 'XXGG', 'XXXGG'];
@@ -22,12 +31,24 @@ function getProductImages(product) {
   const gallery = Array.isArray(product.imagens_galeria)
     ? product.imagens_galeria
     : [];
+  const images = Array.isArray(product.imagens) ? product.imagens : [];
+  const candidates = [
+    product.imagem_capa,
+    product.imagem_url,
+    product.image_url,
+    product.image,
+    product.imagem,
+    ...gallery,
+    ...images,
+  ];
   return [...new Set(
-    [
-      product.imagem_capa,
-      product.imagem_url,
-      ...gallery,
-    ].filter((image) => typeof image === 'string' && image.trim()),
+    candidates
+      .map((image) =>
+        typeof image === 'string'
+          ? image
+          : image?.url || image?.imagem_url || image?.image_url,
+      )
+      .filter((image) => typeof image === 'string' && image.trim()),
   )];
 }
 
@@ -54,21 +75,33 @@ export default function ProductDetailsPage() {
 
 function ProductDetailsContent({ id }) {
   const navigate = useNavigate();
-  const { addToCart, openCart } = useCart();
+  const { addToCart } = useCart();
   const [product, setProduct] = useState(null);
   const [selectedVariationId, setSelectedVariationId] = useState(null);
   const [activeImage, setActiveImage] = useState('');
   const [mediaMode, setMediaMode] = useState('photos');
+  const [zoomOpen, setZoomOpen] = useState(false);
+  const [zoomScale, setZoomScale] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const zoomTriggerRef = useRef(null);
+  const zoomCloseButtonRef = useRef(null);
+
+  useEffect(
+    () => subscribeToStoreDataChanged(() => {
+      setLoading(true);
+      setError('');
+      setRefreshVersion((current) => current + 1);
+    }),
+    [],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
-    api.get(`/produtos/${encodeURIComponent(id)}`, {
-      signal: controller.signal,
-    })
-      .then(({ data }) => {
+    getProduct(id, controller.signal)
+      .then((data) => {
         setProduct(data);
         const variations = Array.isArray(data.variacoes) ? data.variacoes : [];
         const firstAvailable = variations.find(
@@ -88,7 +121,27 @@ function ProductDetailsContent({ id }) {
       });
 
     return () => controller.abort();
-  }, [id, retry]);
+  }, [id, retry, refreshVersion]);
+
+  useEffect(() => {
+    if (!zoomOpen) return undefined;
+
+    const zoomTrigger = zoomTriggerRef.current;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    zoomCloseButtonRef.current?.focus();
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setZoomOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+      zoomTrigger?.focus();
+    };
+  }, [zoomOpen]);
 
   const images = useMemo(
     () => (product ? getProductImages(product) : []),
@@ -146,7 +199,6 @@ function ProductDetailsContent({ id }) {
   const handleAddToCart = () => {
     if (!addSelectedVariation()) return;
     toast.success(`${product.nome} (${selectedVariation.tamanho}) adicionado ao carrinho.`);
-    openCart();
   };
 
   const handleBuyNow = () => {
@@ -158,6 +210,12 @@ function ProductDetailsContent({ id }) {
     }
     navigate('/checkout', { state: { resetPendingPayment: true } });
   };
+
+  const openImageZoom = () => {
+    setZoomScale(1);
+    setZoomOpen(true);
+  };
+  const closeImageZoom = () => setZoomOpen(false);
 
   return (
     <>
@@ -200,58 +258,65 @@ function ProductDetailsContent({ id }) {
 
               <div className={styles.productLayout}>
                 <section className={styles.mediaColumn} aria-label="Imagens do produto">
-                  <div className={styles.mediaTabs} role="tablist" aria-label="Modo de visualização">
+                  {mediaMode === 'photos' ? (
+                    <div className={styles.mainImage}>
+                      {activeImage ? (
+                        <button
+                          ref={zoomTriggerRef}
+                          type="button"
+                          className={styles.zoomTrigger}
+                          onClick={openImageZoom}
+                          aria-label={`Ampliar imagem de ${product.nome}`}
+                        >
+                          <img src={activeImage} alt={product.nome} />
+                          <span className={styles.zoomHint}>
+                            <FiZoomIn size={16} />
+                            Ampliar imagem
+                          </span>
+                        </button>
+                      ) : (
+                        <span className={styles.noImage}>Imagem indisponível</span>
+                      )}
+                    </div>
+                  ) : (
+                    <div className={`${styles.mainImage} ${styles.mainImage3D}`}>
+                      <Product3DViewer
+                        modelUrl={product.model_3d_url || product.modelo_3d_url}
+                        productImage={activeImage || images[0]}
+                      />
+                    </div>
+                  )}
+                  <div className={styles.thumbnails} aria-label="Selecionar mídia do produto">
+                    {images.map((image, index) => (
+                      <button
+                        type="button"
+                        key={image}
+                        className={`${styles.thumbnail} ${
+                          mediaMode === 'photos' && activeImage === image
+                            ? styles.activeThumbnail
+                            : ''
+                        }`}
+                        onClick={() => {
+                          setActiveImage(image);
+                          setMediaMode('photos');
+                        }}
+                        aria-label={`Ver imagem ${index + 1}`}
+                        aria-pressed={mediaMode === 'photos' && activeImage === image}
+                      >
+                        <img src={image} alt="" loading="lazy" />
+                      </button>
+                    ))}
                     <button
                       type="button"
-                      role="tab"
-                      aria-selected={mediaMode === 'photos'}
-                      className={mediaMode === 'photos' ? styles.activeMediaTab : ''}
-                      onClick={() => setMediaMode('photos')}
-                    >
-                      Fotos
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={mediaMode === '3d'}
-                      className={mediaMode === '3d' ? styles.activeMediaTab : ''}
+                      className={`${styles.threeDThumbnail} ${
+                        mediaMode === '3d' ? styles.activeThumbnail : ''
+                      }`}
                       onClick={() => setMediaMode('3d')}
+                      aria-pressed={mediaMode === '3d'}
                     >
-                      Visualização 3D
+                      360° 3D
                     </button>
                   </div>
-
-                  {mediaMode === 'photos' ? (
-                    <>
-                      <div className={styles.mainImage}>
-                        {activeImage ? (
-                          <img src={activeImage} alt={product.nome} />
-                        ) : (
-                          <span className={styles.noImage}>Imagem indisponível</span>
-                        )}
-                      </div>
-                      {images.length > 1 && (
-                        <div className={styles.thumbnails} aria-label="Outros ângulos da camisa">
-                          {images.map((image, index) => (
-                            <button
-                              type="button"
-                              key={image}
-                              className={`${styles.thumbnail} ${
-                                activeImage === image ? styles.activeThumbnail : ''
-                              }`}
-                              onClick={() => setActiveImage(image)}
-                              aria-label={`Ver imagem ${index + 1}`}
-                              aria-pressed={activeImage === image}
-                            >
-                              <img src={image} alt="" loading="lazy" />
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <Product3DViewer modelUrl={product.modelo_3d_url} />
-                  )}
                 </section>
 
                 <section className={styles.details} aria-labelledby="product-name">
@@ -356,6 +421,74 @@ function ProductDetailsContent({ id }) {
                   </div>
                 </section>
               </div>
+              {zoomOpen && activeImage && (
+                <div
+                  className={styles.zoomBackdrop}
+                  onClick={closeImageZoom}
+                >
+                  <section
+                    className={styles.zoomDialog}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={`Imagem ampliada de ${product.nome}`}
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <div className={styles.zoomToolbar}>
+                      <span>{product.nome}</span>
+                      <button
+                        ref={zoomCloseButtonRef}
+                        type="button"
+                        className={styles.zoomClose}
+                        onClick={closeImageZoom}
+                        aria-label="Fechar imagem ampliada"
+                      >
+                        <FiX size={21} />
+                      </button>
+                    </div>
+                    <div className={styles.zoomViewport}>
+                      <img
+                        src={activeImage}
+                        alt={`Imagem ampliada: ${product.nome}`}
+                        style={{ transform: `scale(${zoomScale})` }}
+                        onDoubleClick={() =>
+                          setZoomScale((current) => (current > 1 ? 1 : 2))
+                        }
+                      />
+                    </div>
+                    <div className={styles.zoomControls} aria-label="Controles de zoom">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoomScale((current) => Math.max(1, current - 0.25))
+                        }
+                        disabled={zoomScale <= 1}
+                        aria-label="Reduzir zoom"
+                      >
+                        <FiZoomOut size={18} />
+                      </button>
+                      <span aria-live="polite">{Math.round(zoomScale * 100)}%</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoomScale((current) => Math.min(3, current + 0.25))
+                        }
+                        disabled={zoomScale >= 3}
+                        aria-label="Aumentar zoom"
+                      >
+                        <FiZoomIn size={18} />
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.zoomReset}
+                        onClick={() => setZoomScale(1)}
+                        disabled={zoomScale === 1}
+                      >
+                        Redefinir
+                      </button>
+                    </div>
+                  </section>
+                </div>
+              )}
             </>
           ) : null}
         </div>

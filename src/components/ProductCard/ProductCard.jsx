@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { FiEdit2, FiTrash2 } from 'react-icons/fi';
 import { toast } from 'react-toastify';
+import { useCart } from '../../context/useCart.js';
+import Product3DViewer from '../Product3DViewer/Product3DViewer.jsx';
 import styles from './ProductCard.module.css';
 
 export default function ProductCard({
@@ -13,7 +15,9 @@ export default function ProductCard({
   onUploadProductImage,
 }) {
   const navigate = useNavigate();
+  const { addToCart } = useCart();
   const [isFavorito, setIsFavorito] = useState(false);
+  const [show3D, setShow3D] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editData, setEditData] = useState({
@@ -29,9 +33,25 @@ export default function ProductCard({
   const time = produto.time || produto.time_nome;
   const imagemUrl =
     produto.imagemUrl ||
+    produto.image_url ||
+    produto.image ||
     produto.imagem_url ||
     produto.imagem_capa ||
     produto.imagem;
+  const imageCandidates = [
+    ...(Array.isArray(produto.imagens_galeria) ? produto.imagens_galeria : []),
+    ...(Array.isArray(produto.imagens) ? produto.imagens : []),
+  ]
+    .map((image) =>
+      typeof image === 'string'
+        ? image
+        : image?.url || image?.imagem_url || image?.image_url,
+    )
+    .filter((image) => typeof image === 'string' && image.trim());
+  const imagemHoverUrl = [...new Set(imageCandidates)].find(
+    (image) => image !== imagemUrl,
+  );
+  const modelUrl = produto.model_3d_url || produto.modelo_3d_url;
   const precoOriginal = Number(
     produto.precoOriginal ??
       produto.preco_original ??
@@ -50,6 +70,10 @@ export default function ProductCard({
       ? precoOriginal * (1 - descontoInformado / 100)
       : precoOriginal);
   const parcelas = Number(produto.parcelas) || 3;
+  const variations = Array.isArray(produto.variacoes) ? produto.variacoes : [];
+  const availableVariations = variations.filter(
+    (variation) => Number(variation.estoque) > 0,
+  );
 
   const formatarPreco = (valor) => {
     if (!Number.isFinite(valor)) return 'R$ 0,00';
@@ -76,6 +100,31 @@ export default function ProductCard({
 
   const handleCardClick = () => {
     navigate(`/produto/${id}`);
+  };
+
+  const handleAddToCart = (event) => {
+    event.stopPropagation();
+    if (availableVariations.length !== 1) {
+      handleCardClick();
+      return;
+    }
+
+    const variation = availableVariations[0];
+    try {
+      addToCart(
+        {
+          ...produto,
+          imagemUrl,
+          preco: precoAtual,
+          variacoes: variations,
+        },
+        variation.tamanho,
+      );
+      toast.success(`${nome} (${variation.tamanho}) adicionado ao carrinho.`);
+    } catch (error) {
+      console.error('Não foi possível adicionar o produto ao carrinho:', error);
+      toast.error(error.message || 'Não foi possível adicionar ao carrinho.');
+    }
   };
 
   const handleFavoritoClick = (e) => {
@@ -196,17 +245,48 @@ export default function ProductCard({
         </div>
       )}
 
-      <div className={styles.imagemContainer}>
-        {imagemUrl ? (
-          <img
-            src={imagemUrl}
-            alt={nome}
-            className={styles.imagem}
-            loading="lazy"
-          />
+      <div
+        className={`${styles.imagemContainer} ${
+          show3D ? styles.imagemContainer3D : ''
+        } ${!show3D && imagemHoverUrl ? styles.hasHoverImage : ''}`}
+        onClick={(event) => {
+          if (show3D) event.stopPropagation();
+        }}
+      >
+        {show3D ? (
+          <Product3DViewer modelUrl={modelUrl} productImage={imagemUrl} />
+        ) : imagemUrl ? (
+          <>
+            <img
+              src={imagemUrl}
+              alt={nome}
+              className={`${styles.imagem} ${styles.imagemPrincipal}`}
+              loading="lazy"
+            />
+            {imagemHoverUrl && (
+              <img
+                src={imagemHoverUrl}
+                alt=""
+                aria-hidden="true"
+                className={`${styles.imagem} ${styles.imagemSecundaria}`}
+                loading="lazy"
+              />
+            )}
+          </>
         ) : (
           <span className={styles.imagemAusente}>Imagem indisponível</span>
         )}
+        <button
+          type="button"
+          className={styles.btn3D}
+          onClick={(event) => {
+            event.stopPropagation();
+            setShow3D((current) => !current);
+          }}
+          aria-pressed={show3D}
+        >
+          {show3D ? 'Ver foto' : '360° 3D'}
+        </button>
       </div>
 
       <div className={styles.infoContainer}>
@@ -232,6 +312,19 @@ export default function ProductCard({
             ou {parcelas}x de <strong>{formatarPreco(valorParcela)}</strong> sem juros
           </span>
         )}
+
+        <button
+          type="button"
+          className={styles.btnAddCart}
+          onClick={handleAddToCart}
+          disabled={variations.length > 0 && availableVariations.length === 0}
+        >
+          {variations.length > 0 && availableVariations.length === 0
+            ? 'Indisponível'
+            : availableVariations.length === 1
+              ? 'Adicionar ao carrinho'
+              : 'Escolher tamanho'}
+        </button>
 
         <button
           type="button"

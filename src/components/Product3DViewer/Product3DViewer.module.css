@@ -1,45 +1,4 @@
-.placeholder {
-  display: grid;
-  min-height: 430px;
-  align-content: center;
-  justify-items: center;
-  padding: 28px;
-  border: 1px dashed rgba(0, 229, 139, 0.3);
-  border-radius: 16px;
-  background:
-    radial-gradient(circle at center, rgba(0, 229, 139, 0.08), transparent 58%),
-    #101719;
-  color: #e5e7eb;
-  text-align: center;
-}
-
-.icon {
-  display: grid;
-  width: 76px;
-  height: 76px;
-  place-items: center;
-  border: 1px solid rgba(0, 229, 139, 0.4);
-  border-radius: 50%;
-  color: #00e58b;
-  font-size: 1.4rem;
-  font-weight: 900;
-}
-
-.placeholder h3 {
-  margin: 20px 0 8px;
-  font-size: 1rem;
-}
-
-.placeholder p {
-  max-width: 290px;
-  margin: 0;
-  color: #9ca3af;
-  font-size: 0.84rem;
-  line-height: 1.5;
-}
-
-@media (max-width: 600px) {
-  .placeholder {
-    min-height: 310px;
-  }
+.viewer {
+  display: block;
+  max-width: 100%;
 }

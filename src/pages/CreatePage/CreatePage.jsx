@@ -1,15 +1,29 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { FiArrowLeft, FiImage, FiUploadCloud } from "react-icons/fi";
+import { FiArrowLeft, FiImage, FiUploadCloud, FiX } from "react-icons/fi";
 import { toast } from "react-toastify";
 import { api } from "../../services/api.js";
+import { uploadProductImage } from "../../services/adminService.js";
 import styles from "./CreatePage.module.css";
 
 const SIZES = ["P", "M", "G", "GG"];
 const EMPTY_VARIATIONS = Object.fromEntries(SIZES.map((size) => [size, 0]));
+const MAX_IMAGES = 8;
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+const ACCEPTED_IMAGE_TYPES = ["image/png", "image/webp", "image/jpeg"];
 
 function getErrorMessage(error, fallback) {
-  return error.response?.data?.detail || fallback;
+  const { detail } = error.response?.data || {};
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) => item?.msg || item?.message || JSON.stringify(item))
+      .join("; ");
+  }
+  if (detail && typeof detail === "object") {
+    return detail.message || detail.msg || JSON.stringify(detail);
+  }
+  return error.message || fallback;
 }
 
 export default function CreatePage() {
@@ -27,12 +41,14 @@ export default function CreatePage() {
   const [categories, setCategories] = useState([]);
   const [subcategories, setSubcategories] = useState([]);
   const [teams, setTeams] = useState([]);
-  const [file, setFile] = useState(null);
-  const [preview, setPreview] = useState("");
+  const [selectedImages, setSelectedImages] = useState([]);
+  const previewUrls = useRef(new Set());
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [subcategoriesLoading, setSubcategoriesLoading] = useState(false);
+  const [subcategoriesReady, setSubcategoriesReady] = useState(false);
   const [teamsLoading, setTeamsLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const subcategoryRequired = subcategories.length > 0;
 
   useEffect(() => {
     let active = true;
@@ -57,22 +73,36 @@ export default function CreatePage() {
     let active = true;
     api.get("/admin/catalog/subcategories", { params: { categoria_id: form.categoriaId } })
       .then(({ data }) => {
-        if (active) setSubcategories(Array.isArray(data) ? data : data.subcategories || []);
+        if (active) {
+          const options = Array.isArray(data) ? data : data.subcategories || [];
+          setSubcategories(options);
+          setSubcategoriesReady(true);
+          if (options.length) setTeamsLoading(false);
+        }
       })
       .catch((error) => {
         console.error("Erro ao carregar subcategorias:", error);
         toast.error(getErrorMessage(error, "Não foi possível carregar as subcategorias."));
+        if (active) setTeamsLoading(false);
       })
       .finally(() => { if (active) setSubcategoriesLoading(false); });
     return () => { active = false; };
   }, [form.categoriaId]);
 
   useEffect(() => {
-    if (!form.subcategoriaId) {
+    if (
+      !form.categoriaId ||
+      !subcategoriesReady ||
+      subcategoriesLoading ||
+      (subcategoryRequired && !form.subcategoriaId)
+    ) {
       return;
     }
     let active = true;
-    api.get("/admin/catalog/teams", { params: { subcategoria_id: form.subcategoriaId } })
+    const params = form.subcategoriaId
+      ? { subcategoria_id: form.subcategoriaId }
+      : {};
+    api.get("/admin/catalog/teams", { params })
       .then(({ data }) => {
         if (active) setTeams(Array.isArray(data) ? data : data.teams || []);
       })
@@ -82,13 +112,18 @@ export default function CreatePage() {
       })
       .finally(() => { if (active) setTeamsLoading(false); });
     return () => { active = false; };
-  }, [form.subcategoriaId]);
+  }, [
+    form.categoriaId,
+    form.subcategoriaId,
+    subcategoriesReady,
+    subcategoriesLoading,
+    subcategoryRequired,
+  ]);
 
-  useEffect(() => {
-    return () => {
-      if (preview) URL.revokeObjectURL(preview);
-    };
-  }, [preview]);
+  useEffect(() => () => {
+    previewUrls.current.forEach((url) => URL.revokeObjectURL(url));
+    previewUrls.current.clear();
+  }, []);
 
   const handleChange = (event) => {
     const { name, value, type, checked } = event.target;
@@ -99,9 +134,10 @@ export default function CreatePage() {
     const { value } = event.target;
     setForm((current) => ({ ...current, categoriaId: value, subcategoriaId: "", timeId: "" }));
     setSubcategories([]);
+    setSubcategoriesReady(false);
     setTeams([]);
     setSubcategoriesLoading(Boolean(value));
-    setTeamsLoading(false);
+    setTeamsLoading(Boolean(value));
   };
 
   const handleSubcategoryChange = (event) => {
@@ -111,20 +147,38 @@ export default function CreatePage() {
     setTeamsLoading(Boolean(value));
   };
 
-  const handleFile = (selectedFile) => {
-    if (!selectedFile) return;
-    const validType = ["image/png", "image/webp"].includes(selectedFile.type);
-    if (!validType) {
-      toast.error("Selecione uma imagem PNG ou WEBP.");
+  const handleFiles = (event) => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    if (!files.length) return;
+
+    if (selectedImages.length + files.length > MAX_IMAGES) {
+      toast.error(`Selecione no máximo ${MAX_IMAGES} imagens.`);
       return;
     }
-    if (selectedFile.size > 5 * 1024 * 1024) {
-      toast.error("A imagem deve ter no máximo 5 MB.");
+    if (files.some((selectedFile) => !ACCEPTED_IMAGE_TYPES.includes(selectedFile.type))) {
+      toast.error("As imagens devem ser PNG, WEBP ou JPEG.");
       return;
     }
-    if (preview) URL.revokeObjectURL(preview);
-    setFile(selectedFile);
-    setPreview(URL.createObjectURL(selectedFile));
+    if (files.some((selectedFile) => selectedFile.size > MAX_IMAGE_SIZE)) {
+      toast.error("Cada imagem deve ter no máximo 5 MB.");
+      return;
+    }
+
+    const additions = files.map((selectedFile) => {
+      const preview = URL.createObjectURL(selectedFile);
+      previewUrls.current.add(preview);
+      return { file: selectedFile, preview };
+    });
+    setSelectedImages((current) => [...current, ...additions]);
+  };
+
+  const removeImage = (preview) => {
+    URL.revokeObjectURL(preview);
+    previewUrls.current.delete(preview);
+    setSelectedImages((current) =>
+      current.filter((image) => image.preview !== preview),
+    );
   };
 
   const handleVariation = (size, value) => {
@@ -133,19 +187,23 @@ export default function CreatePage() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (!form.nome.trim() || !form.preco || !form.timeId || !file) {
-      toast.error("Preencha os campos obrigatórios e envie uma imagem.");
+    if (
+      !form.nome.trim() ||
+      !form.preco ||
+      !form.categoriaId ||
+      !subcategoriesReady ||
+      (subcategoryRequired && !form.subcategoriaId) ||
+      !form.timeId ||
+      !selectedImages.length
+    ) {
+      toast.error("Preencha os campos obrigatórios e envie ao menos uma imagem.");
       return;
     }
     setSaving(true);
     try {
-      const uploadData = new FormData();
-      uploadData.append("arquivo", file);
-      const { data: uploaded } = await api.post("/admin/upload", uploadData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      const imagemUrl = uploaded.imagem_url || uploaded.url;
-      if (!imagemUrl) throw new Error("A API não retornou a URL da imagem.");
+      const imagens = await Promise.all(
+        selectedImages.map(({ file: imageFile }) => uploadProductImage(imageFile)),
+      );
 
       await api.post("/produtos/", {
         nome: form.nome.trim(),
@@ -153,8 +211,9 @@ export default function CreatePage() {
         descricao: form.descricao.trim(),
         ativo: form.ativo,
         time_id: Number(form.timeId),
-        imagem_url: imagemUrl,
-        imagem_capa: imagemUrl,
+        imagem_url: imagens[0],
+        imagem_capa: imagens[0],
+        imagens_galeria: imagens,
         variacoes: SIZES.map((tamanho) => ({
           tamanho,
           estoque: variacoes[tamanho],
@@ -191,22 +250,79 @@ export default function CreatePage() {
         <section className={styles.card}>
           <h2>Classificação</h2>
           <div className={styles.grid}>
-            <label>Categoria *<select name="categoriaId" value={form.categoriaId} onChange={handleCategoryChange} disabled={loadingOptions}><option value="">Selecione</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.nome || item.name}</option>)}</select></label>
-            <label>Subcategoria *<select name="subcategoriaId" value={form.subcategoriaId} onChange={handleSubcategoryChange} disabled={!form.categoriaId || subcategoriesLoading}><option value="">{subcategoriesLoading ? "Carregando..." : "Selecione"}</option>{subcategories.map((item) => <option key={item.id} value={item.id}>{item.nome || item.name}</option>)}</select></label>
-            <label>Time *<select name="timeId" value={form.timeId} onChange={handleChange} disabled={!form.subcategoriaId || teamsLoading}><option value="">{teamsLoading ? "Carregando..." : "Selecione"}</option>{teams.map((item) => <option key={item.id} value={item.id}>{item.nome || item.name}</option>)}</select></label>
+            <label>Categoria *<select name="categoriaId" value={form.categoriaId} onChange={handleCategoryChange} disabled={loadingOptions} required><option value="">Selecione</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.nome || item.name}</option>)}</select></label>
+            <label>
+              Subcategoria{subcategoryRequired ? " *" : ""}
+              <select
+                name="subcategoriaId"
+                value={form.subcategoriaId}
+                onChange={handleSubcategoryChange}
+                disabled={!form.categoriaId || subcategoriesLoading || !subcategoriesReady || !subcategoryRequired}
+                required={subcategoryRequired}
+              >
+                <option value="">
+                  {subcategoriesLoading
+                    ? "Carregando..."
+                    : !subcategoriesReady
+                      ? "Falha ao carregar"
+                      : subcategoryRequired
+                        ? "Selecione"
+                        : "Não se aplica"}
+                </option>
+                {subcategories.map((item) => <option key={item.id} value={item.id}>{item.nome || item.name}</option>)}
+              </select>
+            </label>
+            <label>
+              Time *
+              <select
+                name="timeId"
+                value={form.timeId}
+                onChange={handleChange}
+                disabled={!form.categoriaId || !subcategoriesReady || subcategoriesLoading || (subcategoryRequired && !form.subcategoriaId) || teamsLoading}
+                required
+              >
+                <option value="">{teamsLoading ? "Carregando..." : "Selecione"}</option>
+                {teams.map((item) => <option key={item.id} value={item.id}>{item.nome || item.name}</option>)}
+              </select>
+            </label>
             <label className={styles.checkbox}><input type="checkbox" name="ativo" checked={form.ativo} onChange={handleChange} /> Produto ativo</label>
           </div>
         </section>
 
         <section className={styles.card}>
-          <h2>Imagem</h2>
+          <h2>Imagens</h2>
           <label className={styles.dropzone}>
             <FiUploadCloud size={30} />
-            <span>{file ? file.name : "Clique para selecionar uma imagem"}</span>
-            <small>PNG ou WEBP, até 5 MB</small>
-            <input type="file" accept="image/png,image/webp" onChange={(event) => handleFile(event.target.files[0])} />
+            <span>Selecione uma ou mais imagens</span>
+            <small>PNG, WEBP ou JPEG · até {MAX_IMAGES} imagens · 5 MB cada</small>
+            <input
+              type="file"
+              accept="image/png, image/webp, image/jpeg"
+              multiple
+              disabled={selectedImages.length >= MAX_IMAGES}
+              onChange={handleFiles}
+            />
           </label>
-          {preview ? <img className={styles.preview} src={preview} alt="Pré-visualização do produto" /> : <div className={styles.emptyPreview}><FiImage size={28} />Pré-visualização</div>}
+          {selectedImages.length ? (
+            <div className={styles.imagePreviews} aria-label="Imagens selecionadas">
+              {selectedImages.map(({ file: imageFile, preview }, index) => (
+                <div className={styles.imagePreview} key={preview}>
+                  <img src={preview} alt={`Pré-visualização ${index + 1}: ${imageFile.name}`} />
+                  <span title={imageFile.name}>{imageFile.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeImage(preview)}
+                    disabled={saving}
+                    aria-label={`Remover ${imageFile.name}`}
+                  >
+                    <FiX size={15} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className={styles.emptyPreview}><FiImage size={28} />Pré-visualização</div>
+          )}
         </section>
 
         <section className={styles.card}>

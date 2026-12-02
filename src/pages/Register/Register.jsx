@@ -28,7 +28,11 @@ export function Register({ onSuccess, onNavigateToLogin }) {
     const newErrors = {};
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-    if (!formData.nome.trim()) newErrors.nome = "O nome é obrigatório.";
+    if (!formData.nome.trim()) {
+      newErrors.nome = "O nome é obrigatório.";
+    } else if (formData.nome.trim().split(/\s+/).length < 2) {
+      newErrors.nome = "Informe seu nome completo (nome e sobrenome).";
+    }
     if (!formData.email.trim()) {
       newErrors.email = "O e-mail é obrigatório.";
     } else if (!emailRegex.test(formData.email)) {

@@ -10,15 +10,23 @@ h1 { font-size: clamp(1.7rem, 3vw, 2.4rem); margin: 0; }
 .errorBanner { display: flex; align-items: center; gap: 10px; color: #ff9a9a; background: rgba(255, 77, 77, .1); border: 1px solid rgba(255, 77, 77, .3); border-radius: 8px; margin-top: 24px; padding: 12px 14px; }
 .errorBanner button { margin-left: auto; color: #fff; border-color: rgba(255,255,255,.25); background: transparent; }
 .statsGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 32px 0; }
-.statCard { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 12px; display: flex; align-items: center; gap: 14px; min-height: 120px; padding: 20px; }
+.statCard { min-width: 0; background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 12px; color: inherit; display: flex; align-items: center; gap: 14px; min-height: 120px; padding: 20px; text-decoration: none; }
+.statCard[href] { cursor: pointer; transition: transform 140ms ease, border-color 140ms ease; }
+.statCard[href]:hover { border-color: var(--color-primary); transform: translateY(-2px); }
 .statIcon { border-radius: 10px; display: grid; place-items: center; width: 46px; height: 46px; }
 .statCard p { color: var(--text-secondary); font-size: .85rem; margin-bottom: 6px; }
 .statCard strong { font-size: 1.45rem; }
+.statCard small { display: block; margin-top: 5px; color: var(--text-secondary); font-size: .7rem; }
 .green .statIcon { color: #00e58b; background: rgba(0,229,139,.12); }
 .blue .statIcon { color: #60a5fa; background: rgba(96,165,250,.12); }
 .purple .statIcon { color: #c084fc; background: rgba(192,132,252,.12); }
 .orange .statIcon { color: #fb923c; background: rgba(251,146,60,.12); }
 .ordersSection { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 24px; }
+.orderShortcuts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 22px; }
+.orderShortcuts a { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border: 1px solid var(--border-subtle); border-radius: 9px; color: var(--text-primary); text-decoration: none; }
+.orderShortcuts a:hover { border-color: var(--color-primary); }
+.orderShortcuts span { color: var(--text-secondary); font-size: .85rem; }
+.orderShortcuts strong { color: var(--color-primary); font-size: 1.15rem; }
 .userSection { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 24px; margin-bottom: 24px; }
 .userSectionIcon { color: var(--color-primary); flex: 0 0 auto; }
 .userForm { display: grid; grid-template-columns: repeat(3, 1fr) auto; align-items: end; gap: 14px; margin-top: 24px; }
@@ -65,6 +73,7 @@ td { color: #e5e7eb; font-size: .9rem; }
   .statsGrid { gap: 10px; }
   .statCard { min-height: 105px; padding: 14px; }
   .statCard strong { font-size: 1.1rem; }
+  .orderShortcuts { grid-template-columns: 1fr; }
   .ordersSection { padding: 16px 10px; }
   .userSection { padding: 18px 14px; }
   .userForm { grid-template-columns: 1fr; }

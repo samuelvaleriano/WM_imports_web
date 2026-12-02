@@ -1,9 +1,10 @@
 import { useState } from "react";
 import TextField from "@mui/material/TextField";
-import { useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { authService } from "../../services/authService";
 import { useAuth } from "../../context/AuthContext";
 import styles from "./Login.module.css";
+import { FiArrowLeft } from "react-icons/fi";
 
 export function Login({ onSuccess, onNavigateToRegister }) {
   const navigate = useNavigate();
@@ -46,9 +47,23 @@ export function Login({ onSuccess, onNavigateToRegister }) {
 
       const jwtToken = response?.access_token || response?.token;
 
-      const userData = response?.user || response?.usuario || {
-        email: formData.email,
-        nome: response?.nome || formData.email.split("@")[0]
+      const responseUser = response?.user || response?.usuario || {};
+      const userData = {
+        ...responseUser,
+        email: responseUser.email || formData.email,
+        nome:
+          responseUser.nome_completo ||
+          responseUser.nomeCompleto ||
+          responseUser.full_name ||
+          responseUser.fullName ||
+          responseUser.nome ||
+          responseUser.name ||
+          response?.nome_completo ||
+          response?.nomeCompleto ||
+          response?.full_name ||
+          response?.fullName ||
+          response?.nome ||
+          formData.email.split("@")[0],
       };
       const returnedRole = userData.role || response?.role;
       const isLojista = returnedRole === "admin" || returnedRole === "lojista";
@@ -101,6 +116,11 @@ export function Login({ onSuccess, onNavigateToRegister }) {
   return (
     <div className={styles.container}>
       <div className={styles.card}>
+        <Link to="/" className={styles.backLink}>
+          <FiArrowLeft aria-hidden="true" />
+          Voltar para a página inicial
+        </Link>
+
         <div className={styles.brandHeader}>
           <h1 className={styles.brandLogo}>
             WM<span className={styles.brandGreen}>_IMPORTS</span>

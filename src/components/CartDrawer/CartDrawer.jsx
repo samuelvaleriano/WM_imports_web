@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   FiArrowRight,
@@ -9,8 +15,8 @@ import {
 } from 'react-icons/fi';
 import { useCart } from '../../context/useCart.js';
 import {
+  calculateShippingOptions,
   FREE_SHIPPING_THRESHOLD,
-  getShippingOptions,
   normalizeCep,
 } from '../../services/shippingService.js';
 import { buscarEnderecoPorCep } from '../../services/cepService.js';
@@ -29,6 +35,20 @@ function formatCep(cep) {
   return normalizedCep.length > 5
     ? `${normalizedCep.slice(0, 5)}-${normalizedCep.slice(5)}`
     : normalizedCep;
+}
+
+function getErrorMessage(error, fallback) {
+  const { detail } = error.response?.data || {};
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) => item?.msg || item?.message || JSON.stringify(item))
+      .join('; ');
+  }
+  if (detail && typeof detail === 'object') {
+    return detail.message || detail.msg || JSON.stringify(detail);
+  }
+  return error.message || fallback;
 }
 
 export default function CartDrawer() {
@@ -50,22 +70,31 @@ export default function CartDrawer() {
     updateShippingCep,
     updateShippingAddress,
     selectShipping,
+    clearSelectedShipping,
   } = useCart();
   const closeButtonRef = useRef(null);
   const [cepInput, setCepInput] = useState(formatCep(shippingCep));
   const [isCepLoading, setIsCepLoading] = useState(false);
+  const [isShippingLoading, setIsShippingLoading] = useState(false);
+  const [shippingOptions, setShippingOptions] = useState([]);
+  const [usingFallbackShipping, setUsingFallbackShipping] = useState(false);
   const [shippingError, setShippingError] = useState('');
+  const [addressError, setAddressError] = useState('');
   const [lookupAttempt, setLookupAttempt] = useState(0);
+  const [quoteAttempt, setQuoteAttempt] = useState(0);
+  const selectedShippingRef = useRef(selectedShipping);
+  const lastQuotedCepRef = useRef('');
+  const handledQuoteAttemptRef = useRef(quoteAttempt);
+  const quoteInputsRef = useRef({ subtotal, totalItems });
+  const bodyStylesRef = useRef(null);
 
-  const shippingOptions = useMemo(
-    () =>
-      shippingCep.length === 8 &&
-      normalizeCep(shippingAddress?.cep) === shippingCep &&
-      shippingCep === normalizeCep(cepInput)
-        ? getShippingOptions(shippingCep)
-        : [],
-    [cepInput, shippingAddress, shippingCep],
-  );
+  useEffect(() => {
+    selectedShippingRef.current = selectedShipping;
+  }, [selectedShipping]);
+
+  useEffect(() => {
+    quoteInputsRef.current = { subtotal, totalItems };
+  }, [subtotal, totalItems]);
 
   const lookupCep = useCallback(
     async (cep, signal) => {
@@ -73,7 +102,7 @@ export default function CartDrawer() {
       const address = await buscarEnderecoPorCep(normalizedCep, signal);
       updateShippingCep(normalizedCep);
       updateShippingAddress(address);
-      setShippingError('');
+      setAddressError('');
     },
     [updateShippingAddress, updateShippingCep],
   );
@@ -91,7 +120,7 @@ export default function CartDrawer() {
         await lookupCep(normalizedCep, controller.signal);
       } catch (error) {
         if (!controller.signal.aborted) {
-          setShippingError(
+          setAddressError(
             error.message || 'Não foi possível consultar o CEP.',
           );
         }
@@ -109,9 +138,95 @@ export default function CartDrawer() {
   }, [cepInput, lookupAttempt, lookupCep]);
 
   useEffect(() => {
+    const normalizedCep = normalizeCep(cepInput);
+    if (normalizedCep.length !== 8 || normalizedCep !== shippingCep) {
+      return undefined;
+    }
+    const manualRetry = quoteAttempt !== handledQuoteAttemptRef.current;
+    handledQuoteAttemptRef.current = quoteAttempt;
+    if (!manualRetry && lastQuotedCepRef.current === normalizedCep) {
+      return undefined;
+    }
+    lastQuotedCepRef.current = normalizedCep;
+
+    const controller = new AbortController();
+    let active = true;
+    const { subtotal: currentSubtotal, totalItems: currentTotalItems } =
+      quoteInputsRef.current;
+
+    calculateShippingOptions({
+      cep: normalizedCep,
+      subtotal: currentSubtotal,
+      quantity: currentTotalItems,
+      signal: controller.signal,
+    })
+      .then(({ options, usedFallback }) => {
+        if (!active) return;
+        setShippingOptions(options);
+        setUsingFallbackShipping(usedFallback);
+        setShippingError('');
+        if (!options.length) {
+          setShippingError('Nenhuma opção de frete disponível para este CEP.');
+        }
+
+        const previousSelection = selectedShippingRef.current;
+        const matchingOption = options.find(
+          (option) => option.id === previousSelection?.id,
+        );
+        if (matchingOption) {
+          selectShipping(matchingOption);
+        } else if (previousSelection) {
+          clearSelectedShipping();
+        }
+      })
+      .catch((error) => {
+        if (!active || controller.signal.aborted) return;
+        console.error('Não foi possível calcular o frete:', error);
+        setShippingOptions([]);
+        setUsingFallbackShipping(false);
+        clearSelectedShipping();
+        setShippingError(
+          getErrorMessage(error, 'Não foi possível calcular o frete. Tente novamente.'),
+        );
+      })
+      .finally(() => {
+        if (active && !controller.signal.aborted) {
+          setIsShippingLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [
+    cepInput,
+    shippingCep,
+    quoteAttempt,
+    selectShipping,
+    clearSelectedShipping,
+  ]);
+
+  const releaseBodyStyles = useCallback(() => {
+    const previousStyles = bodyStylesRef.current;
+    if (!previousStyles) return;
+
+    document.body.style.overflow =
+      previousStyles.overflow === 'hidden' ? '' : previousStyles.overflow;
+    document.body.style.pointerEvents =
+      previousStyles.pointerEvents === 'none'
+        ? ''
+        : previousStyles.pointerEvents;
+    bodyStylesRef.current = null;
+  }, []);
+
+  useLayoutEffect(() => {
     if (!isCartOpen) return undefined;
 
-    const previousOverflow = document.body.style.overflow;
+    bodyStylesRef.current = {
+      overflow: document.body.style.overflow,
+      pointerEvents: document.body.style.pointerEvents,
+    };
     document.body.style.overflow = 'hidden';
     closeButtonRef.current?.focus();
 
@@ -121,14 +236,15 @@ export default function CartDrawer() {
 
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = previousOverflow;
+      releaseBodyStyles();
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isCartOpen, closeCart]);
+  }, [isCartOpen, closeCart, releaseBodyStyles]);
 
   if (!isCartOpen) return null;
 
   const handleCheckout = () => {
+    releaseBodyStyles();
     closeCart();
     try {
       sessionStorage.removeItem('wm_imports_pending_payment');
@@ -144,10 +260,15 @@ export default function CartDrawer() {
 
     if (cep.length !== 8) {
       setShippingError('Digite um CEP válido com 8 números.');
+      setShippingOptions([]);
+      setIsShippingLoading(false);
       return;
     }
 
+    setShippingError('');
+    setIsShippingLoading(true);
     setLookupAttempt((attempt) => attempt + 1);
+    setQuoteAttempt((attempt) => attempt + 1);
   };
 
   return (
@@ -242,7 +363,13 @@ export default function CartDrawer() {
                     const cep = normalizeCep(event.target.value);
                     setCepInput(formatCep(cep));
                     setIsCepLoading(false);
+                    setShippingOptions([]);
+                    setUsingFallbackShipping(false);
                     setShippingError('');
+                    setAddressError('');
+                    setIsShippingLoading(
+                      cep.length === 8 && lastQuotedCepRef.current !== cep,
+                    );
                     updateShippingCep(cep);
                   }}
                   aria-invalid={Boolean(shippingError)}
@@ -254,21 +381,31 @@ export default function CartDrawer() {
                 <button
                   className={styles.cepButton}
                   type="submit"
-                  disabled={isCepLoading}
+                  disabled={isCepLoading || isShippingLoading}
                 >
-                  {isCepLoading ? (
+                  {isCepLoading || isShippingLoading ? (
                     <>
                       <FiLoader className={styles.spinner} size={15} />
-                      Buscando
+                      Calculando
                     </>
                   ) : (
-                    'Consultar'
+                    'Calcular'
                   )}
                 </button>
               </form>
               {isCepLoading && (
                 <p className={styles.shippingLoading} id="cart-cep-loading" role="status">
                   Buscando endereço...
+                </p>
+              )}
+              {isShippingLoading && (
+                <p className={styles.shippingLoading} role="status">
+                  Consultando opções de frete...
+                </p>
+              )}
+              {addressError && (
+                <p className={styles.shippingError} role="alert">
+                  {addressError}
                 </p>
               )}
               {shippingError && (
@@ -308,47 +445,54 @@ export default function CartDrawer() {
               )}
 
               {shippingOptions.length > 0 && (
-                <fieldset className={styles.options}>
-                  <legend className={styles.srOnly}>Opções de entrega</legend>
-                  {shippingOptions.map((option) => {
-                    const optionIsFree = isFreeShipping;
-                    const isSelected = selectedShipping?.id === option.id;
+                <>
+                  <fieldset className={styles.options}>
+                    <legend className={styles.srOnly}>Opções de entrega</legend>
+                    {shippingOptions.map((option) => {
+                      const optionIsFree = isFreeShipping;
+                      const isSelected = selectedShipping?.id === option.id;
 
-                    return (
-                      <label
-                        className={`${styles.shippingOption} ${
-                          isSelected ? styles.shippingOptionSelected : ''
-                        }`}
-                        key={option.id}
-                      >
-                        <input
-                          type="radio"
-                          name="shipping-option"
-                          value={option.id}
-                          checked={isSelected}
-                          onChange={() => selectShipping(option)}
-                        />
-                        <span className={styles.radioMark} aria-hidden="true" />
-                        <span className={styles.optionDetails}>
-                          <strong>{option.name}</strong>
-                          <small>
-                            Entrega em até {option.deliveryDays} dias úteis
-                          </small>
-                        </span>
-                        <span className={styles.optionPrice}>
-                          {optionIsFree ? (
-                            <>
-                              <del>{formatCurrency(option.price)}</del>
-                              <strong>Grátis</strong>
-                            </>
-                          ) : (
-                            <strong>{formatCurrency(option.price)}</strong>
-                          )}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </fieldset>
+                      return (
+                        <label
+                          className={`${styles.shippingOption} ${
+                            isSelected ? styles.shippingOptionSelected : ''
+                          }`}
+                          key={option.id}
+                        >
+                          <input
+                            type="radio"
+                            name="shipping-option"
+                            value={option.id}
+                            checked={isSelected}
+                            onChange={() => selectShipping(option)}
+                          />
+                          <span className={styles.radioMark} aria-hidden="true" />
+                          <span className={styles.optionDetails}>
+                            <strong>{option.name}</strong>
+                            <small>
+                              Entrega em até {option.deliveryDays} dias úteis
+                            </small>
+                          </span>
+                          <span className={styles.optionPrice}>
+                            {optionIsFree ? (
+                              <>
+                                <del>{formatCurrency(option.price)}</del>
+                                <strong>Grátis</strong>
+                              </>
+                            ) : (
+                              <strong>{formatCurrency(option.price)}</strong>
+                            )}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </fieldset>
+                  {usingFallbackShipping && (
+                    <p className={styles.shippingFallback} role="status">
+                      Cotação estimada: a API de frete está temporariamente indisponível.
+                    </p>
+                  )}
+                </>
               )}
 
               <div className={styles.freeShipping}>

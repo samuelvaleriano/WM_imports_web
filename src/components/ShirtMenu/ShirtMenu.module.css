@@ -280,6 +280,17 @@
   box-shadow: 0 4px 16px rgba(16, 185, 129, 0.2);
 }
 
+.dashboardPill {
+  border-color: rgba(16, 185, 129, 0.5);
+  background: rgba(16, 185, 129, 0.16);
+}
+
+.dashboardIcon {
+  width: 15px;
+  height: 15px;
+  color: #10b981;
+}
+
 .pillLeft {
   display: flex;
   align-items: center;

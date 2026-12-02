@@ -1,6 +1,13 @@
 .page {
-  min-height: 100vh;
-  padding-bottom: 56px;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  touch-action: pan-y;
   background:
     radial-gradient(ellipse at 75% 5%, rgba(0, 229, 139, 0.08), transparent 35%),
     #0b0f12;
@@ -223,6 +230,7 @@
   font-size: 0.9rem;
   font-weight: 750;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .methodTabs button span {
@@ -258,6 +266,7 @@
   font-size: 0.88rem;
   font-weight: 800;
   cursor: pointer;
+  touch-action: manipulation;
   transition: background 150ms ease, transform 150ms ease;
 }
 
@@ -407,8 +416,11 @@
 }
 
 .retryButton {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
   margin-top: 9px;
-  padding: 0;
+  padding: 0 8px;
   border: 0;
   background: transparent;
   color: #00e58b;
@@ -417,10 +429,24 @@
   font-weight: 750;
   cursor: pointer;
   text-decoration: underline;
+  touch-action: manipulation;
 }
 
 .cardPayment {
   min-height: 110px;
+}
+
+.paymentLoading {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin-top: 10px;
+  color: #e6ece9;
+  font-size: 0.84rem;
+  font-weight: 750;
+  pointer-events: none;
 }
 
 .hint {
@@ -466,6 +492,16 @@
   color: #b8c2bf;
   font-size: 0.75rem;
   line-height: 1.4;
+}
+
+.pixCopyFallback {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  opacity: 0;
 }
 
 .pendingMessage {
@@ -675,6 +711,17 @@
 }
 
 @media (max-width: 820px) {
+  .page {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: clip;
+    overflow-y: visible;
+    -webkit-overflow-scrolling: auto;
+    overscroll-behavior-y: auto;
+    touch-action: auto;
+  }
+
   .layout {
     grid-template-columns: 1fr;
   }
@@ -707,6 +754,10 @@
   .paymentPanel,
   .orderPanel {
     padding: 19px;
+  }
+
+  .methodTabs button {
+    min-height: 64px;
   }
 
   .deliveryAddress {
