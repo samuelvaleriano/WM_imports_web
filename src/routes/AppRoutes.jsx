@@ -8,6 +8,9 @@ import { Login } from '../pages/Login/Login.jsx';
 import { Register } from '../pages/Register/Register.jsx';
 import AdminDashboard from '../pages/AdminDashboard/AdminDashboard.jsx';
 import BannerEditor from '../pages/BannerEditor/BannerEditor.jsx';
+import OrdersPage from '../pages/Orders/OrdersPage.jsx';
+import OrderDetailsPage from '../pages/Orders/OrderDetailsPage.jsx';
+import RevenuePage from '../pages/Revenue/RevenuePage.jsx';
 import CheckoutPage, { CheckoutSuccessPage } from '../pages/CheckoutPage/CheckoutPage.jsx';
 
 
@@ -84,7 +87,7 @@ const router = createBrowserRouter([
   // 3. ROTAS ADMINISTRATIVAS (Exige estar logado e perfil 'admin')
   // =========================================================================
   {
-    element: <ProtectedRoute allowedRoles={['admin']} />,
+    element: <ProtectedRoute allowedRoles={['admin', 'lojista']} />,
     errorElement: <ErrorPage />,
     children: [
       {
@@ -109,7 +112,15 @@ const router = createBrowserRouter([
       },
       {
         path: "/admin/pedidos",
-        element: <HomePage />,
+        element: <OrdersPage />,
+      },
+      {
+        path: "/admin/pedidos/:orderId",
+        element: <OrderDetailsPage />,
+      },
+      {
+        path: "/admin/faturamento",
+        element: <RevenuePage />,
       },
     ],
   },

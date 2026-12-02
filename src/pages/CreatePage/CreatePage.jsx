@@ -45,8 +45,10 @@ export default function CreatePage() {
   const previewUrls = useRef(new Set());
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [subcategoriesLoading, setSubcategoriesLoading] = useState(false);
+  const [subcategoriesReady, setSubcategoriesReady] = useState(false);
   const [teamsLoading, setTeamsLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const subcategoryRequired = subcategories.length > 0;
 
   useEffect(() => {
     let active = true;
@@ -71,22 +73,36 @@ export default function CreatePage() {
     let active = true;
     api.get("/admin/catalog/subcategories", { params: { categoria_id: form.categoriaId } })
       .then(({ data }) => {
-        if (active) setSubcategories(Array.isArray(data) ? data : data.subcategories || []);
+        if (active) {
+          const options = Array.isArray(data) ? data : data.subcategories || [];
+          setSubcategories(options);
+          setSubcategoriesReady(true);
+          if (options.length) setTeamsLoading(false);
+        }
       })
       .catch((error) => {
         console.error("Erro ao carregar subcategorias:", error);
         toast.error(getErrorMessage(error, "Não foi possível carregar as subcategorias."));
+        if (active) setTeamsLoading(false);
       })
       .finally(() => { if (active) setSubcategoriesLoading(false); });
     return () => { active = false; };
   }, [form.categoriaId]);
 
   useEffect(() => {
-    if (!form.subcategoriaId) {
+    if (
+      !form.categoriaId ||
+      !subcategoriesReady ||
+      subcategoriesLoading ||
+      (subcategoryRequired && !form.subcategoriaId)
+    ) {
       return;
     }
     let active = true;
-    api.get("/admin/catalog/teams", { params: { subcategoria_id: form.subcategoriaId } })
+    const params = form.subcategoriaId
+      ? { subcategoria_id: form.subcategoriaId }
+      : {};
+    api.get("/admin/catalog/teams", { params })
       .then(({ data }) => {
         if (active) setTeams(Array.isArray(data) ? data : data.teams || []);
       })
@@ -96,7 +112,13 @@ export default function CreatePage() {
       })
       .finally(() => { if (active) setTeamsLoading(false); });
     return () => { active = false; };
-  }, [form.subcategoriaId]);
+  }, [
+    form.categoriaId,
+    form.subcategoriaId,
+    subcategoriesReady,
+    subcategoriesLoading,
+    subcategoryRequired,
+  ]);
 
   useEffect(() => () => {
     previewUrls.current.forEach((url) => URL.revokeObjectURL(url));
@@ -112,9 +134,10 @@ export default function CreatePage() {
     const { value } = event.target;
     setForm((current) => ({ ...current, categoriaId: value, subcategoriaId: "", timeId: "" }));
     setSubcategories([]);
+    setSubcategoriesReady(false);
     setTeams([]);
     setSubcategoriesLoading(Boolean(value));
-    setTeamsLoading(false);
+    setTeamsLoading(Boolean(value));
   };
 
   const handleSubcategoryChange = (event) => {
@@ -168,7 +191,8 @@ export default function CreatePage() {
       !form.nome.trim() ||
       !form.preco ||
       !form.categoriaId ||
-      !form.subcategoriaId ||
+      !subcategoriesReady ||
+      (subcategoryRequired && !form.subcategoriaId) ||
       !form.timeId ||
       !selectedImages.length
     ) {
@@ -227,8 +251,40 @@ export default function CreatePage() {
           <h2>Classificação</h2>
           <div className={styles.grid}>
             <label>Categoria *<select name="categoriaId" value={form.categoriaId} onChange={handleCategoryChange} disabled={loadingOptions} required><option value="">Selecione</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.nome || item.name}</option>)}</select></label>
-            <label>Subcategoria *<select name="subcategoriaId" value={form.subcategoriaId} onChange={handleSubcategoryChange} disabled={!form.categoriaId || subcategoriesLoading} required><option value="">{subcategoriesLoading ? "Carregando..." : "Selecione"}</option>{subcategories.map((item) => <option key={item.id} value={item.id}>{item.nome || item.name}</option>)}</select></label>
-            <label>Time *<select name="timeId" value={form.timeId} onChange={handleChange} disabled={!form.subcategoriaId || teamsLoading} required><option value="">{teamsLoading ? "Carregando..." : "Selecione"}</option>{teams.map((item) => <option key={item.id} value={item.id}>{item.nome || item.name}</option>)}</select></label>
+            <label>
+              Subcategoria{subcategoryRequired ? " *" : ""}
+              <select
+                name="subcategoriaId"
+                value={form.subcategoriaId}
+                onChange={handleSubcategoryChange}
+                disabled={!form.categoriaId || subcategoriesLoading || !subcategoriesReady || !subcategoryRequired}
+                required={subcategoryRequired}
+              >
+                <option value="">
+                  {subcategoriesLoading
+                    ? "Carregando..."
+                    : !subcategoriesReady
+                      ? "Falha ao carregar"
+                      : subcategoryRequired
+                        ? "Selecione"
+                        : "Não se aplica"}
+                </option>
+                {subcategories.map((item) => <option key={item.id} value={item.id}>{item.nome || item.name}</option>)}
+              </select>
+            </label>
+            <label>
+              Time *
+              <select
+                name="timeId"
+                value={form.timeId}
+                onChange={handleChange}
+                disabled={!form.categoriaId || !subcategoriesReady || subcategoriesLoading || (subcategoryRequired && !form.subcategoriaId) || teamsLoading}
+                required
+              >
+                <option value="">{teamsLoading ? "Carregando..." : "Selecione"}</option>
+                {teams.map((item) => <option key={item.id} value={item.id}>{item.nome || item.name}</option>)}
+              </select>
+            </label>
             <label className={styles.checkbox}><input type="checkbox" name="ativo" checked={form.ativo} onChange={handleChange} /> Produto ativo</label>
           </div>
         </section>

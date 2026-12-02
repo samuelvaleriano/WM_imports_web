@@ -38,6 +38,19 @@ export default function ProductCard({
     produto.imagem_url ||
     produto.imagem_capa ||
     produto.imagem;
+  const imageCandidates = [
+    ...(Array.isArray(produto.imagens_galeria) ? produto.imagens_galeria : []),
+    ...(Array.isArray(produto.imagens) ? produto.imagens : []),
+  ]
+    .map((image) =>
+      typeof image === 'string'
+        ? image
+        : image?.url || image?.imagem_url || image?.image_url,
+    )
+    .filter((image) => typeof image === 'string' && image.trim());
+  const imagemHoverUrl = [...new Set(imageCandidates)].find(
+    (image) => image !== imagemUrl,
+  );
   const modelUrl = produto.model_3d_url || produto.modelo_3d_url;
   const precoOriginal = Number(
     produto.precoOriginal ??
@@ -235,7 +248,7 @@ export default function ProductCard({
       <div
         className={`${styles.imagemContainer} ${
           show3D ? styles.imagemContainer3D : ''
-        }`}
+        } ${!show3D && imagemHoverUrl ? styles.hasHoverImage : ''}`}
         onClick={(event) => {
           if (show3D) event.stopPropagation();
         }}
@@ -243,12 +256,23 @@ export default function ProductCard({
         {show3D ? (
           <Product3DViewer modelUrl={modelUrl} productImage={imagemUrl} />
         ) : imagemUrl ? (
-          <img
-            src={imagemUrl}
-            alt={nome}
-            className={styles.imagem}
-            loading="lazy"
-          />
+          <>
+            <img
+              src={imagemUrl}
+              alt={nome}
+              className={`${styles.imagem} ${styles.imagemPrincipal}`}
+              loading="lazy"
+            />
+            {imagemHoverUrl && (
+              <img
+                src={imagemHoverUrl}
+                alt=""
+                aria-hidden="true"
+                className={`${styles.imagem} ${styles.imagemSecundaria}`}
+                loading="lazy"
+              />
+            )}
+          </>
         ) : (
           <span className={styles.imagemAusente}>Imagem indisponível</span>
         )}

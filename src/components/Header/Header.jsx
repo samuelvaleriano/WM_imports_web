@@ -7,8 +7,9 @@ import { useCart } from "../../context/useCart.js";
 import CartDrawer from "../CartDrawer/CartDrawer.jsx";
 import styles from "./Header.module.css";
 
-export function Header() {
-  const [searchTerm, setSearchTerm] = useState("");
+export function Header({ searchTerm: controlledSearchTerm, onSearchChange }) {
+  const [localSearchTerm, setLocalSearchTerm] = useState("");
+  const searchTerm = controlledSearchTerm ?? localSearchTerm;
   const navigate = useNavigate();
   const { user, isAuthenticated, logout } = useAuth();
   const { totalItems, openCart } = useCart();
@@ -21,8 +22,19 @@ export function Header() {
   const handleSearch = (e) => {
     e.preventDefault();
     const query = searchTerm.trim();
-    if (query) {
-      navigate(`/produtos?busca=${encodeURIComponent(query)}`);
+    if (onSearchChange) {
+      onSearchChange(searchTerm);
+    } else {
+      navigate(query ? `/catalogo?busca=${encodeURIComponent(query)}` : "/catalogo");
+    }
+  };
+
+  const handleSearchChange = (e) => {
+    const value = e.target.value;
+    if (onSearchChange) {
+      onSearchChange(value);
+    } else {
+      setLocalSearchTerm(value);
     }
   };
 
@@ -42,8 +54,20 @@ export function Header() {
         <div className={styles.container}>
           <div className={styles.leftGroup}>
             <ShirtMenu />
-            <Link to="/" className={styles.logo}>
-              WM<span className={styles.logoHighlight}>_IMPORTS</span>
+            <Link
+              to="/"
+              className={styles.logo}
+              aria-label="WM Imports - Página inicial"
+            >
+              <img
+                src="/images/logo.jpg"
+                alt=""
+                aria-hidden="true"
+                className={styles.logoImage}
+              />
+              <span className={styles.logoText}>
+                WM<span className={styles.logoHighlight}>_IMPORTS</span>
+              </span>
             </Link>
           </div>
 
@@ -52,7 +76,7 @@ export function Header() {
               type="text"
               placeholder="Buscar camisa, time..."
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={handleSearchChange}
               className={styles.searchInput}
             />
             <button

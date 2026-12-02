@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { FiGrid } from "react-icons/fi";
 import { gsap } from "gsap";
 import { useAuth } from "../../context/AuthContext";
 import styles from "./ShirtMenu.module.css";
@@ -566,6 +567,18 @@ export default function ShirtMenu() {
               </li>
             );
           })}
+          {isLojista && (
+            <li>
+              <Link
+                to="/admin"
+                className={styles.desktopNavItem}
+                onClick={fecharMenu}
+              >
+                <FiGrid className={styles.dashboardIcon} aria-hidden="true" />
+                <span>Dashboard</span>
+              </Link>
+            </li>
+          )}
         </ul>
 
         {/* Painel Mega Menu Suspenso (igual referência, adaptado ao Dark Emerald) */}
@@ -713,6 +726,19 @@ export default function ShirtMenu() {
             <div className={styles.jerseyVignette} aria-hidden="true" />
 
             <div className={styles.navContent}>
+              {isLojista && (
+                <Link
+                  to="/admin"
+                  onClick={fecharMenu}
+                  className={`${styles.navPill} ${styles.dashboardPill}`}
+                >
+                  <span className={styles.pillLeft}>
+                    <FiGrid className={styles.pillIcon} aria-hidden="true" />
+                    <span>Dashboard do lojista</span>
+                  </span>
+                </Link>
+              )}
+
               {subcategoriaAtiva ? (
                 <div className={styles.teamViewContainer}>
                   <button

@@ -27,8 +27,6 @@ import styles from './CheckoutPage.module.css';
 const publicKey = import.meta.env.DEV
   ? import.meta.env.VITE_MP_PUBLIC_KEY_TEST || import.meta.env.VITE_MP_PUBLIC_KEY
   : import.meta.env.VITE_MP_PUBLIC_KEY;
-const needsTestKeyInDevelopment =
-  import.meta.env.DEV && publicKey?.startsWith('APP_USR-');
 const PAYMENT_REQUEST_TIMEOUT_MS = 15000;
 const CARD_PAYMENT_CUSTOMIZATION = {
   visual: { style: { theme: 'dark' } },
@@ -299,6 +297,8 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
   const paymentShippingCost = Number(shippingCost.toFixed(2));
   const paymentTotal = Number((paymentSubtotal + paymentShippingCost).toFixed(2));
   const shippingOptionId = selectedShipping?.id || '';
+  const shippingName = selectedShipping?.name || '';
+  const shippingDeliveryDays = Number(selectedShipping?.deliveryDays);
   const paymentCep = normalizeCep(selectedShipping?.cep || shippingCep);
   const paymentShippingDetails = useMemo(
     () => ({
@@ -306,6 +306,11 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
       subtotal: paymentSubtotal,
       valor_frete: paymentShippingCost,
       frete_opcao: shippingOptionId,
+      modalidade_frete: shippingName || null,
+      prazo_entrega_dias:
+        Number.isFinite(shippingDeliveryDays) && shippingDeliveryDays >= 0
+          ? shippingDeliveryDays
+          : null,
       cep: paymentCep,
     }),
     [
@@ -313,6 +318,8 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
       paymentSubtotal,
       paymentShippingCost,
       shippingOptionId,
+      shippingName,
+      shippingDeliveryDays,
       paymentCep,
     ],
   );
@@ -1006,13 +1013,6 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
                     <p className={styles.notice} role="alert">
                       Configure <code>VITE_MP_PUBLIC_KEY</code> no arquivo de ambiente
                       do frontend para habilitar o pagamento com cartão.
-                    </p>
-                  ) : needsTestKeyInDevelopment ? (
-                    <p className={styles.notice} role="alert">
-                      O ambiente local está usando uma chave de produção. Configure
-                      <code> VITE_MP_PUBLIC_KEY_TEST</code> com a chave pública de
-                      teste do Mercado Pago (<code>TEST-...</code>) no ambiente de
-                      desenvolvimento para carregar os campos seguros.
                     </p>
                   ) : !shippingSelected ? (
                     <p className={styles.hint}>

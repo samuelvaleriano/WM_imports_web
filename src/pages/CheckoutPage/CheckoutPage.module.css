@@ -711,6 +711,17 @@
 }
 
 @media (max-width: 820px) {
+  .page {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: clip;
+    overflow-y: visible;
+    -webkit-overflow-scrolling: auto;
+    overscroll-behavior-y: auto;
+    touch-action: auto;
+  }
+
   .layout {
     grid-template-columns: 1fr;
   }

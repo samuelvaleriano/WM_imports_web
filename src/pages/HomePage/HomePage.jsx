@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "../../services/api.js";
+import { useLocation } from "react-router-dom";
 import { TeamCategorySelector } from "../../components/TeamCategorySelector/TeamCategorySelector";
 import HeroBanner from "../../components/HeroBanner/HeroBanner.jsx";
 import { Header } from "../../components/Header/Header";
@@ -9,6 +9,9 @@ import { useAuth } from "../../context/AuthContext.jsx";
 import { deleteProduct, updateProduct, uploadProductImage } from "../../services/adminService.js";
 import { toast } from "react-toastify";
 import styles from "./HomePage.module.css";
+import { matchesProductSearch } from "../../services/productSearch.js";
+import { getProducts } from "../../services/productService.js";
+import { subscribeToStoreDataChanged } from "../../services/storeRefresh.js";
 
 function getErrorMessage(error, fallback) {
   const { detail } = error.response?.data || {};
@@ -25,28 +28,42 @@ function getErrorMessage(error, fallback) {
 }
 
 export default function HomePage() {
+  const location = useLocation();
   const [produtos, setProdutos] = useState([]);
   const [categoriaAtiva, setCategoriaAtiva] = useState("todas");
+  const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState(null);
   const { user, isAuthenticated } = useAuth();
   const isAdmin = isAuthenticated && user?.role === "admin";
 
   useEffect(() => {
+    let controller;
     async function carregarProdutos() {
+      controller?.abort();
+      const requestController = new AbortController();
+      controller = requestController;
+      setLoading(true);
+      setErro(null);
       try {
-        const response = await api.get("http://127.0.0.1:8000/api/v1/produtos/");
-        setProdutos(response.data);
+        setProdutos(await getProducts({}, requestController.signal));
       } catch (err) {
-        console.error('Erro ao conectar com a API:', err);
-        setErro('Não foi possível carregar os produtos.');
+        if (!requestController.signal.aborted) {
+          console.error('Erro ao carregar produtos da vitrine:', err);
+          setErro('Não foi possível carregar os produtos.');
+        }
       } finally {
-        setLoading(false);
+        if (!requestController.signal.aborted) setLoading(false);
       }
     }
 
     carregarProdutos();
-  }, []);
+    const unsubscribe = subscribeToStoreDataChanged(carregarProdutos);
+    return () => {
+      unsubscribe();
+      controller?.abort();
+    };
+  }, [location.pathname]);
 
   const handleUpdateProduct = async (productId, data) => {
     try {
@@ -77,8 +94,11 @@ export default function HomePage() {
 
 
   const produtosFiltrados = produtos.filter((produto) => {
-    if (categoriaAtiva === "todas" || categoriaAtiva === "nacionais") return true;
-    return produto.categoria_slug === categoriaAtiva;
+    const matchesCategory =
+      categoriaAtiva === "todas" ||
+      categoriaAtiva === "nacionais" ||
+      produto.categoria_slug === categoriaAtiva;
+    return matchesCategory && matchesProductSearch(produto, searchTerm);
   });
 
   if (erro) {
@@ -87,7 +107,7 @@ export default function HomePage() {
 
   return (
     <main className={styles.container}>
-      <Header />
+      <Header searchTerm={searchTerm} onSearchChange={setSearchTerm} />
       <HeroBanner />
 
       <TeamCategorySelector 
@@ -127,13 +147,19 @@ export default function HomePage() {
               preco_original: precoOriginal,
               imagem_url: produto.imagem_url,
               imagem_capa: produto.imagem_capa,
+              imagens_galeria: produto.imagens_galeria,
+              imagens: produto.imagens,
             };
           })}
           isAdmin={isAdmin}
           onUpdateProduct={handleUpdateProduct}
           onDeleteProduct={handleDeleteProduct}
           onUploadProductImage={uploadProductImage}
-          emptyMessage="Nenhum produto encontrado para esta seleção."
+          emptyMessage={
+            searchTerm
+              ? "Nenhum produto encontrado para essa busca."
+              : "Nenhum produto encontrado para esta seleção."
+          }
         />
       </section>
       <Footer />

@@ -22,6 +22,22 @@
   box-sizing: border-box;
 }
 
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 24px;
+  color: #94a3b8;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.backLink:hover {
+  color: #00e58b;
+}
+
 .brandHeader {
   text-align: center;
   margin-bottom: 28px;

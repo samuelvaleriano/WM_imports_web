@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import Footer from '../../components/Footer/Footer.jsx';
 import { Header } from '../../components/Header/Header.jsx';
 import ProductGrid from '../../components/ProductGrid/ProductGrid.jsx';
-import { api } from '../../services/api.js';
+import { matchesProductSearch } from '../../services/productSearch.js';
+import { getProducts } from '../../services/productService.js';
+import { subscribeToStoreDataChanged } from '../../services/storeRefresh.js';
 import styles from './CatalogPage.module.css';
 
 function formatSlug(slug) {
@@ -17,60 +19,78 @@ function formatSlug(slug) {
 
 export default function CatalogPage() {
   const { categoria, subcategoria, time } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedTime = time || searchParams.get('time') || '';
   const [produtos, setProdutos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState(null);
   const [tentativa, setTentativa] = useState(0);
 
   useEffect(() => {
-    const controller = new AbortController();
     const filtros = {};
 
-    if (time) {
-      filtros.time = time;
+    if (selectedTime) {
+      filtros.time = selectedTime;
     } else {
       if (categoria) filtros.categoria = categoria;
       if (subcategoria) filtros.subcategoria = subcategoria;
     }
 
+    let controller;
     async function carregarProdutos() {
+      controller?.abort();
+      const requestController = new AbortController();
+      controller = requestController;
       setLoading(true);
       setErro(null);
 
       try {
-        const response = await api.get('/produtos/', {
-          params: filtros,
-          signal: controller.signal,
-        });
-        setProdutos(response.data);
+        setProdutos(await getProducts(filtros, requestController.signal));
       } catch (error) {
-        if (!controller.signal.aborted) {
+        if (!requestController.signal.aborted) {
           console.error('Erro ao carregar produtos do catálogo:', error);
           setErro('Não foi possível carregar os produtos. Tente novamente.');
         }
       } finally {
-        if (!controller.signal.aborted) {
+        if (!requestController.signal.aborted) {
           setLoading(false);
         }
       }
     }
 
     carregarProdutos();
+    const unsubscribe = subscribeToStoreDataChanged(carregarProdutos);
 
-    return () => controller.abort();
-  }, [categoria, subcategoria, time, tentativa]);
+    return () => {
+      unsubscribe();
+      controller?.abort();
+    };
+  }, [categoria, subcategoria, selectedTime, tentativa]);
 
-  const paginaAtual = time
-    ? formatSlug(time)
+  const paginaAtual = selectedTime
+    ? searchParams.get('timeNome') || formatSlug(selectedTime)
     : subcategoria
       ? formatSlug(subcategoria)
       : categoria
         ? formatSlug(categoria)
         : 'Catálogo Geral';
+  const searchTerm = searchParams.get('busca') || '';
+  const produtosFiltrados = produtos.filter((produto) =>
+    matchesProductSearch(produto, searchTerm),
+  );
+  const handleSearchChange = (value) => {
+    const nextSearchParams = new URLSearchParams(searchParams);
+    if (value) {
+      nextSearchParams.set('busca', value);
+    } else {
+      nextSearchParams.delete('busca');
+    }
+    setSearchParams(nextSearchParams, { replace: true });
+  };
 
   return (
     <>
-      <Header />
+      <Header searchTerm={searchTerm} onSearchChange={handleSearchChange} />
       <main className={styles.container}>
         <nav className={styles.breadcrumb} aria-label="Navegação estrutural">
           <Link to="/">Início</Link>
@@ -117,9 +137,13 @@ export default function CatalogPage() {
             </div>
           ) : (
             <ProductGrid
-              produtos={produtos}
+              produtos={produtosFiltrados}
               loading={loading}
-              emptyMessage="Nenhum produto encontrado nesta categoria."
+              emptyMessage={
+                searchTerm
+                  ? 'Nenhum produto encontrado para essa busca.'
+                  : 'Nenhum produto encontrado nesta categoria.'
+              }
             />
           )}
         </section>
