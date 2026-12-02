@@ -16,6 +16,7 @@ import {
   FiLoader,
   FiShield,
 } from 'react-icons/fi';
+import QRCode from 'qrcode';
 import { toast } from 'react-toastify';
 import CartDrawer from '../../components/CartDrawer/CartDrawer.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -143,7 +144,12 @@ function getErrorMessage(error, fallback) {
 }
 
 function getPaymentDetails(data) {
-  const payment = data?.payment || data?.pagamento || data || {};
+  const response = data?.data || data || {};
+  const payment =
+    response?.payment ||
+    response?.pagamento ||
+    response?.pedido?.pagamento ||
+    response;
   const transaction =
     payment.point_of_interaction?.transaction_data ||
     payment.transaction_data ||
@@ -152,6 +158,8 @@ function getPaymentDetails(data) {
     payment.transactions?.payments?.[0]?.payment_method ||
     transaction.payment_method ||
     {};
+  const firstText = (...values) =>
+    values.find((value) => typeof value === 'string' && value.trim())?.trim() || '';
 
   return {
     id:
@@ -160,25 +168,47 @@ function getPaymentDetails(data) {
       payment.id_pagamento ??
       payment.id,
     status: payment.status || payment.payment_status || 'pending',
-    qrCode:
-      payment.pix_qr_code ||
-      payment.qr_code ||
-      payment.copy_paste ||
-      payment.codigo_pix ||
-      transaction.qr_code ||
-      transaction.copy_paste ||
-      transaction.codigo_pix ||
-      paymentMethod.qr_code ||
-      paymentMethod.copy_paste ||
-      '',
-    qrCodeBase64:
-      payment.pix_qr_code_base64 ||
-      payment.qr_code_base64 ||
-      payment.qrCodeBase64 ||
-      transaction.qr_code_base64 ||
-      paymentMethod.qr_code_base64 ||
-      '',
+    qrCode: firstText(
+      payment.qr_code,
+      payment.pix_copia_cola,
+      payment.pix_qr_code,
+      payment.copy_paste,
+      payment.codigo_pix,
+      transaction.qr_code,
+      transaction.pix_copia_cola,
+      transaction.copy_paste,
+      transaction.codigo_pix,
+      paymentMethod.qr_code,
+      paymentMethod.pix_copia_cola,
+      paymentMethod.copy_paste,
+    ),
+    qrCodeBase64: firstText(
+      payment.qr_code_base64,
+      payment.pix_qr_code_base64,
+      payment.qrCodeBase64,
+      transaction.qr_code_base64,
+      transaction.pix_qr_code_base64,
+      paymentMethod.qr_code_base64,
+    ),
+    ticketUrl: firstText(
+      payment.ticket_url,
+      payment.ticketUrl,
+      payment.transaction_details?.external_resource_url,
+      transaction.ticket_url,
+      transaction.external_resource_url,
+      paymentMethod.ticket_url,
+      paymentMethod.external_resource_url,
+    ),
   };
+}
+
+function getSafeTicketUrl(value) {
+  try {
+    const url = new URL(value);
+    return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
+  } catch {
+    return '';
+  }
 }
 
 function isApproved(status) {
@@ -217,7 +247,12 @@ function loadPendingPayment() {
       clearPendingPayment();
       return null;
     }
-    return payment;
+    const details = getPaymentDetails(payment);
+    return {
+      ...payment,
+      ...details,
+      id: details.id ?? payment.id,
+    };
   } catch (error) {
     console.error('Não foi possível restaurar o pagamento pendente:', error);
     clearPendingPayment();
@@ -265,6 +300,11 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
   const [payment, setPayment] = useState(() =>
     resetPendingPayment ? null : loadPendingPayment(),
   );
+  const [generatedPixQr, setGeneratedPixQr] = useState({
+    qrCode: '',
+    dataUrl: '',
+    error: '',
+  });
   const [method, setMethod] = useState(() =>
     !resetPendingPayment && payment?.method === 'cartao' ? 'cartao' : 'pix',
   );
@@ -367,10 +407,50 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
   ]);
   const pixAwaitingPayment =
     payment?.method === 'pix' &&
-    Boolean(payment.qrCode || payment.qrCodeBase64) &&
+    Boolean(payment.id) &&
     !payment.pollingStopped &&
     !isApproved(payment.status) &&
     !isTerminalFailure(payment.status);
+
+  useEffect(() => {
+    if (
+      payment?.method !== 'pix' ||
+      !payment.qrCode ||
+      payment.qrCodeBase64
+    ) {
+      return undefined;
+    }
+
+    let active = true;
+    QRCode.toDataURL(payment.qrCode, {
+      errorCorrectionLevel: 'M',
+      margin: 1,
+      width: 230,
+      color: { dark: '#111111', light: '#ffffff' },
+    })
+      .then((dataUrl) => {
+        if (active) {
+          setGeneratedPixQr({
+            qrCode: payment.qrCode,
+            dataUrl,
+            error: '',
+          });
+        }
+      })
+      .catch((error) => {
+        if (!active) return;
+        console.error('Não foi possível gerar a imagem do QR Code PIX:', error);
+        setGeneratedPixQr({
+          qrCode: payment.qrCode,
+          dataUrl: '',
+          error: 'Não foi possível gerar o QR visual. Use o código Copia e Cola.',
+        });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [payment?.method, payment?.qrCode, payment?.qrCodeBase64]);
 
   useEffect(() => {
     if (!resetPendingPayment) return;
@@ -416,6 +496,9 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
           ...current,
           ...details,
           id: details.id ?? current.id,
+          qrCode: details.qrCode || current.qrCode,
+          qrCodeBase64: details.qrCodeBase64 || current.qrCodeBase64,
+          ticketUrl: details.ticketUrl || current.ticketUrl,
         }));
         setStatusError('');
 
@@ -668,7 +751,10 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
     ? payment.qrCodeBase64.startsWith('data:')
       ? payment.qrCodeBase64
       : `data:image/png;base64,${payment.qrCodeBase64}`
-    : '';
+    : generatedPixQr.qrCode === payment?.qrCode
+      ? generatedPixQr.dataUrl
+      : '';
+  const ticketUrl = getSafeTicketUrl(payment?.ticketUrl);
 
   return (
     <main className={styles.page}>
@@ -931,6 +1017,14 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
                       alt="QR Code para pagamento PIX"
                     />
                   )}
+                  {payment.qrCode &&
+                    !pixImageSource &&
+                    generatedPixQr.qrCode === payment.qrCode &&
+                    generatedPixQr.error && (
+                      <p className={styles.qrGenerationError} role="status">
+                        {generatedPixQr.error}
+                      </p>
+                    )}
                   {payment.qrCode && (
                     <>
                       <label className={styles.pixCodeLabel} htmlFor="pix-code">
@@ -959,6 +1053,16 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
                         tabIndex={-1}
                       />
                     </>
+                  )}
+                  {ticketUrl && (
+                    <a
+                      className={styles.ticketLink}
+                      href={ticketUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Abrir pagamento PIX
+                    </a>
                   )}
                   {!payment.qrCode && !payment.qrCodeBase64 && (
                     <p className={styles.statusError} role="alert">
