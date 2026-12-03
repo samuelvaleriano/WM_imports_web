@@ -77,6 +77,9 @@ export function CartProvider({ children }) {
   const [cart, setCart] = useState(loadCart);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [shipping, setShipping] = useState(loadShipping);
+  const [shippingRefreshVersion, setShippingRefreshVersion] = useState(
+    () => Date.now(),
+  );
 
   useEffect(() => {
     localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
@@ -227,6 +230,9 @@ export function CartProvider({ children }) {
       option: { ...option },
     }));
   }, []);
+  const refreshShippingOptions = useCallback(() => {
+    setShippingRefreshVersion((currentVersion) => currentVersion + 1);
+  }, []);
   const clearSelectedShipping = useCallback(() => {
     setShipping((currentShipping) => ({
       ...currentShipping,
@@ -243,11 +249,11 @@ export function CartProvider({ children }) {
     0,
   );
   const isFreeShipping = subtotal >= FREE_SHIPPING_THRESHOLD;
-  const shippingCost = shipping.option
-    ? isFreeShipping
-      ? 0
-      : Number(shipping.option.price)
-    : 0;
+  const shippingCost = shipping.option ? Number(shipping.option.price) : 0;
+  const isShippingQuoteCurrent = Boolean(shipping.option) &&
+    Number(shipping.option.quotedSubtotal) === Number(subtotal.toFixed(2)) &&
+    Number(shipping.option.quotedQuantity) === totalItems &&
+    Number(shipping.option.quoteVersion) === shippingRefreshVersion;
   const total = Number((subtotal + shippingCost).toFixed(2));
 
   const value = useMemo(
@@ -260,6 +266,8 @@ export function CartProvider({ children }) {
       selectedShipping: shipping.option,
       shippingCost,
       isFreeShipping,
+      isShippingQuoteCurrent,
+      shippingRefreshVersion,
       total,
       isCartOpen,
       addToCart,
@@ -270,6 +278,7 @@ export function CartProvider({ children }) {
       updateShippingAddress,
       updateShippingDetails,
       selectShipping,
+      refreshShippingOptions,
       clearSelectedShipping,
       openCart,
       closeCart,
@@ -281,6 +290,8 @@ export function CartProvider({ children }) {
       shipping,
       shippingCost,
       isFreeShipping,
+      isShippingQuoteCurrent,
+      shippingRefreshVersion,
       total,
       isCartOpen,
       addToCart,
@@ -291,6 +302,7 @@ export function CartProvider({ children }) {
       updateShippingAddress,
       updateShippingDetails,
       selectShipping,
+      refreshShippingOptions,
       clearSelectedShipping,
       openCart,
       closeCart,

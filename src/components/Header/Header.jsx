@@ -4,6 +4,8 @@ import { FiSearch, FiShoppingBag, FiUser } from "react-icons/fi";
 import ShirtMenu from "../ShirtMenu/ShirtMenu";
 import { useAuth } from "../../context/AuthContext";
 import { useCart } from "../../context/useCart.js";
+import UserAvatar from "../UserAvatar/UserAvatar.jsx";
+import { getUserDisplayName } from "../../utils/userProfile.js";
 import CartDrawer from "../CartDrawer/CartDrawer.jsx";
 import styles from "./Header.module.css";
 
@@ -36,16 +38,6 @@ export function Header({ searchTerm: controlledSearchTerm, onSearchChange }) {
     } else {
       setLocalSearchTerm(value);
     }
-  };
-
-  const getDisplayName = () => {
-    const rawName = user?.nome || user?.name || user?.email;
-    if (!rawName) return "Cliente";
-    if (rawName.includes("@")) {
-      const username = rawName.split("@")[0];
-      return username.charAt(0).toUpperCase() + username.slice(1);
-    }
-    return rawName.split(" ")[0];
   };
 
   return (
@@ -91,9 +83,16 @@ export function Header({ searchTerm: controlledSearchTerm, onSearchChange }) {
           <div className={styles.rightGroup}>
             {isAuthenticated ? (
               <div className={styles.userArea}>
-                <span className={styles.userName}>
-                  Olá, <strong>{getDisplayName()}</strong>
-                </span>
+                <Link
+                  to="/perfil"
+                  className={styles.profileLink}
+                  aria-label={`Abrir perfil de ${getUserDisplayName(user)}`}
+                >
+                  <UserAvatar user={user} size="small" />
+                  <span className={styles.userName}>
+                    Olá, <strong>{getUserDisplayName(user).split(" ")[0]}</strong>
+                  </span>
+                </Link>
                 <button
                   type="button"
                   onClick={handleLogout}

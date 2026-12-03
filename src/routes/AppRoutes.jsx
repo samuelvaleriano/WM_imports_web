@@ -5,6 +5,7 @@ import ProductDetailsPage from '../pages/ProductDetailsPage/ProductDetailsPage.j
 import ErrorPage from '../pages/ErrorPage/ErrorPage.jsx';
 import CatalogPage from '../pages/CatalogPage/CatalogPage.jsx';
 import { Login } from '../pages/Login/Login.jsx';
+import ResetPasswordPage from '../pages/ResetPassword/ResetPasswordPage.jsx';
 import { Register } from '../pages/Register/Register.jsx';
 import AdminDashboard from '../pages/AdminDashboard/AdminDashboard.jsx';
 import BannerEditor from '../pages/BannerEditor/BannerEditor.jsx';
@@ -12,6 +13,7 @@ import OrdersPage from '../pages/Orders/OrdersPage.jsx';
 import OrderDetailsPage from '../pages/Orders/OrderDetailsPage.jsx';
 import RevenuePage from '../pages/Revenue/RevenuePage.jsx';
 import CheckoutPage, { CheckoutSuccessPage } from '../pages/CheckoutPage/CheckoutPage.jsx';
+import ProfilePage from '../pages/ProfilePage/ProfilePage.jsx';
 
 
 import ProtectedRoute from '../components/ProtectedRoute/ProtectedRoute.jsx';
@@ -59,6 +61,14 @@ const router = createBrowserRouter([
     element: <Login />, 
   },
   {
+    path: "/reset-password",
+    element: <ResetPasswordPage />,
+  },
+  {
+    path: "/redefinir-senha",
+    element: <ResetPasswordPage />,
+  },
+  {
     path: "/cadastro",
     element: <Register />, 
   },
@@ -79,6 +89,14 @@ const router = createBrowserRouter([
     element: (
       <ProtectedRoute>
         <CheckoutSuccessPage />
+      </ProtectedRoute>
+    ),
+  },
+  {
+    path: "/perfil",
+    element: (
+      <ProtectedRoute>
+        <ProfilePage />
       </ProtectedRoute>
     ),
   },

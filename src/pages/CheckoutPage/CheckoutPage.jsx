@@ -277,13 +277,13 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
   const {
     cart,
     subtotal,
-    shippingCost,
     selectedShipping,
     shippingCep,
     shippingAddress,
-    total,
+    isShippingQuoteCurrent,
     clearCart,
     openCart,
+    refreshShippingOptions,
     updateShippingDetails,
   } = useCart();
   const [buyerName, setBuyerName] = useState(() =>
@@ -334,12 +334,15 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
     [cart],
   );
   const paymentSubtotal = Number(subtotal.toFixed(2));
-  const paymentShippingCost = Number(shippingCost.toFixed(2));
+  const shippingSelected =
+    Boolean(selectedShipping) && isShippingQuoteCurrent;
+  const activeShipping = shippingSelected ? selectedShipping : null;
+  const paymentShippingCost = Number(activeShipping?.price ?? 0);
   const paymentTotal = Number((paymentSubtotal + paymentShippingCost).toFixed(2));
-  const shippingOptionId = selectedShipping?.id || '';
-  const shippingName = selectedShipping?.name || '';
-  const shippingDeliveryDays = Number(selectedShipping?.deliveryDays);
-  const paymentCep = normalizeCep(selectedShipping?.cep || shippingCep);
+  const shippingOptionId = activeShipping?.id || '';
+  const shippingName = activeShipping?.name || '';
+  const shippingDeliveryDays = Number(activeShipping?.deliveryDays);
+  const paymentCep = normalizeCep(activeShipping?.cep || shippingCep);
   const paymentShippingDetails = useMemo(
     () => ({
       valor_total: paymentTotal,
@@ -373,9 +376,8 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
     }),
     [paymentTotal, buyerEmail, cpfDigits],
   );
-  const shippingSelected = Boolean(selectedShipping);
   const { value: enderecoEntrega, error: enderecoEntregaError } =
-    buildDeliveryAddress(selectedShipping, shippingAddress, shippingCep);
+    buildDeliveryAddress(activeShipping, shippingAddress, shippingCep);
   const canPay = shippingSelected && Boolean(enderecoEntrega);
   const buyerCpfValid = isValidCpf(cpfDigits);
   useEffect(() => {
@@ -609,9 +611,16 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
       if (isApproved(details.status)) showSuccess(details.id);
     } catch (error) {
       console.error('Erro ao criar pagamento PIX:', error);
-      toast.error(
-        getErrorMessage(error, error.message || 'Não foi possível gerar o PIX.'),
-      );
+      if (error.response?.status === 409) {
+        refreshShippingOptions();
+        toast.info(
+          'O frete foi atualizado. Recalculamos as opções; confira a seleção antes de tentar novamente.',
+        );
+      } else {
+        toast.error(
+          getErrorMessage(error, error.message || 'Não foi possível gerar o PIX.'),
+        );
+      }
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -679,17 +688,24 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
       if (isApproved(details.status)) showSuccess(details.id);
     } catch (error) {
       console.error('Erro ao criar pagamento com cartão:', error);
-      toast.error(
-        getErrorMessage(
-          error,
-          error.message || 'Não foi possível processar o cartão.',
-        ),
-      );
+      if (error.response?.status === 409) {
+        refreshShippingOptions();
+        toast.info(
+          'O frete foi atualizado. Recalculamos as opções; confira a seleção antes de tentar novamente.',
+        );
+      } else {
+        toast.error(
+          getErrorMessage(
+            error,
+            error.message || 'Não foi possível processar o cartão.',
+          ),
+        );
+      }
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
     }
-  }, [showSuccess]);
+  }, [refreshShippingOptions, showSuccess]);
 
   const handleCardReady = useCallback(() => {
     cardSetupErrorReportedRef.current = false;
@@ -894,14 +910,14 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
                     <h3 id="delivery-address-title">Endereço de entrega</h3>
                     <p>Esses dados serão incluídos no pedido e no e-mail de confirmação.</p>
                   </div>
-                  {shippingAddress && !isPickupOption(selectedShipping) && (
+                  {shippingAddress && !isPickupOption(activeShipping) && (
                     <span className={styles.deliveryCep}>
                       CEP {formatCep(shippingAddress.cep || shippingCep)}
                     </span>
                   )}
                 </div>
 
-                {isPickupOption(selectedShipping) ? (
+                {isPickupOption(activeShipping) ? (
                   <p className={styles.pickupAddress}>Retirada na loja</p>
                 ) : shippingAddress ? (
                   <>
@@ -1199,24 +1215,24 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
                 <strong>{formatCurrency(subtotal)}</strong>
               </div>
               <div className={styles.summaryRow}>
-                <span>Frete {selectedShipping ? `· ${selectedShipping.name}` : ''}</span>
+                <span>Frete {activeShipping ? `· ${activeShipping.name}` : ''}</span>
                 <strong>
-                  {selectedShipping
-                    ? shippingCost === 0
+                  {activeShipping
+                    ? paymentShippingCost === 0
                       ? 'Grátis'
-                      : formatCurrency(shippingCost)
+                      : formatCurrency(paymentShippingCost)
                     : 'Não selecionado'}
                 </strong>
               </div>
               <div className={`${styles.summaryRow} ${styles.totalRow}`}>
                 <span>Total</span>
-                <strong>{formatCurrency(total)}</strong>
+                <strong>{formatCurrency(paymentTotal)}</strong>
               </div>
               <p className={styles.deliveryNote}>
-                {isPickupOption(selectedShipping)
+                {isPickupOption(activeShipping)
                   ? 'Retirada na loja.'
-                  : selectedShipping
-                  ? `Entrega para o CEP ${selectedShipping.cep}.`
+                  : activeShipping
+                  ? `Entrega para o CEP ${activeShipping.cep}.`
                   : 'Volte ao carrinho para informar seu CEP e escolher o frete.'}
               </p>
               <div className={styles.securityNote}>
