@@ -1,4 +1,4 @@
-import { api } from './api.js';
+import { API_ORIGIN, api } from './api.js';
 
 const FRESH_DATA_HEADERS = {
   'Cache-Control': 'no-cache',
@@ -20,8 +20,7 @@ export async function updateMyProfile(data) {
 
 export function resolveAvatarUrl(value) {
   if (typeof value !== 'string' || !value.trim()) return value;
-  const apiBaseUrl = new URL(api.defaults.baseURL, window.location.origin);
-  return new URL(value.trim(), `${apiBaseUrl.origin}/`).href;
+  return new URL(value.trim(), `${API_ORIGIN}/`).href;
 }
 
 function normalizeAvatarResponse(data) {
