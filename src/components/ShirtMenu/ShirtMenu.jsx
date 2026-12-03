@@ -3,6 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { FiGrid } from "react-icons/fi";
 import { gsap } from "gsap";
 import { useAuth } from "../../context/AuthContext";
+import UserAvatar from "../UserAvatar/UserAvatar.jsx";
+import { getUserDisplayName } from "../../utils/userProfile.js";
 import styles from "./ShirtMenu.module.css";
 
 const MENU_ESTRUTURA = [
@@ -875,13 +877,32 @@ export default function ShirtMenu() {
             </div>
 
             <footer className={styles.drawerFooter}>
+              {isAuthenticated && (
+                <Link
+                  to="/perfil"
+                  onClick={fecharMenu}
+                  className={styles.profileQuickLink}
+                  aria-label={`Abrir perfil de ${getUserDisplayName(user)}`}
+                >
+                  <UserAvatar
+                    user={user}
+                    size="small"
+                    className={styles.profileAvatar}
+                  />
+                  <span className={styles.profileQuickLinkText}>
+                    <strong>Meu Perfil</strong>
+                    <small>{getUserDisplayName(user)}</small>
+                  </span>
+                  <span className={styles.profileArrow} aria-hidden="true">›</span>
+                </Link>
+              )}
               <div className={styles.quickLinksRow}>
                 <button type="button" onClick={() => handleNavegar("/carrinho")}>
                   CARRINHO
                 </button>
                 <span>•</span>
-                <button type="button" onClick={() => handleNavegar("/meus-pedidos")}>
-                  MEUS PEDIDOS
+                <button type="button" onClick={() => handleNavegar("/perfil")}>
+                  HISTÓRICO
                 </button>
               </div>
               <div className={styles.trustBadge}>

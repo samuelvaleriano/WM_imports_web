@@ -4,7 +4,6 @@ import { useNavigate } from 'react-router-dom';
 import { FiEdit2, FiTrash2 } from 'react-icons/fi';
 import { toast } from 'react-toastify';
 import { useCart } from '../../context/useCart.js';
-import Product3DViewer from '../Product3DViewer/Product3DViewer.jsx';
 import styles from './ProductCard.module.css';
 
 export default function ProductCard({
@@ -17,7 +16,6 @@ export default function ProductCard({
   const navigate = useNavigate();
   const { addToCart } = useCart();
   const [isFavorito, setIsFavorito] = useState(false);
-  const [show3D, setShow3D] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editData, setEditData] = useState({
@@ -51,7 +49,6 @@ export default function ProductCard({
   const imagemHoverUrl = [...new Set(imageCandidates)].find(
     (image) => image !== imagemUrl,
   );
-  const modelUrl = produto.model_3d_url || produto.modelo_3d_url;
   const precoOriginal = Number(
     produto.precoOriginal ??
       produto.preco_original ??
@@ -247,15 +244,10 @@ export default function ProductCard({
 
       <div
         className={`${styles.imagemContainer} ${
-          show3D ? styles.imagemContainer3D : ''
-        } ${!show3D && imagemHoverUrl ? styles.hasHoverImage : ''}`}
-        onClick={(event) => {
-          if (show3D) event.stopPropagation();
-        }}
+          imagemHoverUrl ? styles.hasHoverImage : ''
+        }`}
       >
-        {show3D ? (
-          <Product3DViewer modelUrl={modelUrl} productImage={imagemUrl} />
-        ) : imagemUrl ? (
+        {imagemUrl ? (
           <>
             <img
               src={imagemUrl}
@@ -276,17 +268,6 @@ export default function ProductCard({
         ) : (
           <span className={styles.imagemAusente}>Imagem indisponível</span>
         )}
-        <button
-          type="button"
-          className={styles.btn3D}
-          onClick={(event) => {
-            event.stopPropagation();
-            setShow3D((current) => !current);
-          }}
-          aria-pressed={show3D}
-        >
-          {show3D ? 'Ver foto' : '360° 3D'}
-        </button>
       </div>
 
       <div className={styles.infoContainer}>

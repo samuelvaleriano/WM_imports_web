@@ -185,6 +185,25 @@
   color: #e0e0e0;
 }
 
+.profileLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.profileLink:hover .userName strong,
+.profileLink:focus-visible .userName strong {
+  color: #ffffff;
+}
+
+.profileLink:focus-visible {
+  border-radius: 999px;
+  outline: 2px solid #00e58b;
+  outline-offset: 3px;
+}
+
 .userName strong {
   color: #00e58b; 
 }
@@ -243,5 +262,9 @@
 
   .searchButton {
     right: 4px;
+  }
+
+  .userName {
+    display: none;
   }
 }

@@ -9,7 +9,7 @@ import { FiArrowLeft } from "react-icons/fi";
 export function Login({ onSuccess, onNavigateToRegister }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login } = useAuth(); 
+  const { login, logout } = useAuth();
 
   const [formData, setFormData] = useState({ email: "", senha: "" });
   const [errors, setErrors] = useState({});
@@ -86,7 +86,19 @@ export function Login({ onSuccess, onNavigateToRegister }) {
           return;
         }
 
-        login({ ...userData, role: isLojista ? "admin" : "customer" }, jwtToken);
+        const syncedUser = await login(
+          { ...userData, role: isLojista ? "admin" : "customer" },
+          jwtToken,
+        );
+        const syncedRole = syncedUser.role;
+        if (
+          (perfil === "lojista" && syncedRole !== "admin") ||
+          (perfil === "customer" && syncedRole !== "customer")
+        ) {
+          logout();
+          setApiError("Este acesso não pertence ao perfil selecionado.");
+          return;
+        }
 
         if (onSuccess) {
           onSuccess();
@@ -98,7 +110,8 @@ export function Login({ onSuccess, onNavigateToRegister }) {
       }
     } catch (err) {
       const msg =
-        err.response?.data?.detail || "E-mail ou senha incorretos.";
+        err.response?.data?.detail ||
+        "Não foi possível validar os dados do perfil após o login.";
       setApiError(msg);
     } finally {
       setLoading(false);

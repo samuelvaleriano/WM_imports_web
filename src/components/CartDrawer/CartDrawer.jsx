@@ -71,6 +71,8 @@ export default function CartDrawer() {
     updateShippingAddress,
     selectShipping,
     clearSelectedShipping,
+    refreshShippingOptions,
+    shippingRefreshVersion,
   } = useCart();
   const closeButtonRef = useRef(null);
   const [cepInput, setCepInput] = useState(formatCep(shippingCep));
@@ -83,18 +85,14 @@ export default function CartDrawer() {
   const [lookupAttempt, setLookupAttempt] = useState(0);
   const [quoteAttempt, setQuoteAttempt] = useState(0);
   const selectedShippingRef = useRef(selectedShipping);
-  const lastQuotedCepRef = useRef('');
+  const lastQuoteKeyRef = useRef('');
   const handledQuoteAttemptRef = useRef(quoteAttempt);
-  const quoteInputsRef = useRef({ subtotal, totalItems });
+  const handledShippingRefreshVersionRef = useRef(shippingRefreshVersion);
   const bodyStylesRef = useRef(null);
 
   useEffect(() => {
     selectedShippingRef.current = selectedShipping;
   }, [selectedShipping]);
-
-  useEffect(() => {
-    quoteInputsRef.current = { subtotal, totalItems };
-  }, [subtotal, totalItems]);
 
   const lookupCep = useCallback(
     async (cep, signal) => {
@@ -144,15 +142,27 @@ export default function CartDrawer() {
     }
     const manualRetry = quoteAttempt !== handledQuoteAttemptRef.current;
     handledQuoteAttemptRef.current = quoteAttempt;
-    if (!manualRetry && lastQuotedCepRef.current === normalizedCep) {
+    const forcedRefresh =
+      shippingRefreshVersion !== handledShippingRefreshVersionRef.current;
+    handledShippingRefreshVersionRef.current = shippingRefreshVersion;
+    const currentSubtotal = Number(subtotal.toFixed(2));
+    const currentTotalItems = totalItems;
+    const quoteKey = `${normalizedCep}:${currentSubtotal}:${currentTotalItems}`;
+    if (
+      !manualRetry &&
+      !forcedRefresh &&
+      lastQuoteKeyRef.current === quoteKey
+    ) {
       return undefined;
     }
-    lastQuotedCepRef.current = normalizedCep;
-
     const controller = new AbortController();
     let active = true;
-    const { subtotal: currentSubtotal, totalItems: currentTotalItems } =
-      quoteInputsRef.current;
+    const previousSelection = selectedShippingRef.current;
+    setIsShippingLoading(true);
+    setShippingOptions([]);
+    setUsingFallbackShipping(false);
+    setShippingError('');
+    if (previousSelection) clearSelectedShipping();
 
     calculateShippingOptions({
       cep: normalizedCep,
@@ -162,15 +172,21 @@ export default function CartDrawer() {
     })
       .then(({ options, usedFallback }) => {
         if (!active) return;
-        setShippingOptions(options);
+        lastQuoteKeyRef.current = quoteKey;
+        const currentOptions = options.map((option) => ({
+          ...option,
+          quotedSubtotal: currentSubtotal,
+          quotedQuantity: currentTotalItems,
+          quoteVersion: shippingRefreshVersion,
+        }));
+        setShippingOptions(currentOptions);
         setUsingFallbackShipping(usedFallback);
         setShippingError('');
-        if (!options.length) {
+        if (!currentOptions.length) {
           setShippingError('Nenhuma opção de frete disponível para este CEP.');
         }
 
-        const previousSelection = selectedShippingRef.current;
-        const matchingOption = options.find(
+        const matchingOption = currentOptions.find(
           (option) => option.id === previousSelection?.id,
         );
         if (matchingOption) {
@@ -202,7 +218,10 @@ export default function CartDrawer() {
   }, [
     cepInput,
     shippingCep,
+    subtotal,
+    totalItems,
     quoteAttempt,
+    shippingRefreshVersion,
     selectShipping,
     clearSelectedShipping,
   ]);
@@ -268,6 +287,7 @@ export default function CartDrawer() {
     setShippingError('');
     setIsShippingLoading(true);
     setLookupAttempt((attempt) => attempt + 1);
+    refreshShippingOptions();
     setQuoteAttempt((attempt) => attempt + 1);
   };
 
@@ -367,9 +387,7 @@ export default function CartDrawer() {
                     setUsingFallbackShipping(false);
                     setShippingError('');
                     setAddressError('');
-                    setIsShippingLoading(
-                      cep.length === 8 && lastQuotedCepRef.current !== cep,
-                    );
+                    setIsShippingLoading(cep.length === 8);
                     updateShippingCep(cep);
                   }}
                   aria-invalid={Boolean(shippingError)}
@@ -449,7 +467,7 @@ export default function CartDrawer() {
                   <fieldset className={styles.options}>
                     <legend className={styles.srOnly}>Opções de entrega</legend>
                     {shippingOptions.map((option) => {
-                      const optionIsFree = isFreeShipping;
+                      const optionIsFree = Number(option.price) === 0;
                       const isSelected = selectedShipping?.id === option.id;
 
                       return (
@@ -536,7 +554,7 @@ export default function CartDrawer() {
                 <span>Frete</span>
                 <span className={styles.shippingValue}>
                   {selectedShipping
-                    ? isFreeShipping
+                    ? shippingCost === 0
                       ? 'Grátis'
                       : formatCurrency(shippingCost)
                     : 'Selecione a entrega'}

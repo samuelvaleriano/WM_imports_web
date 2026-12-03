@@ -12,7 +12,6 @@ import {
 import { toast } from 'react-toastify';
 import Footer from '../../components/Footer/Footer.jsx';
 import { Header } from '../../components/Header/Header.jsx';
-import Product3DViewer from '../../components/Product3DViewer/Product3DViewer.jsx';
 import { useCart } from '../../context/useCart.js';
 import { getProduct } from '../../services/productService.js';
 import { subscribeToStoreDataChanged } from '../../services/storeRefresh.js';
@@ -79,7 +78,6 @@ function ProductDetailsContent({ id }) {
   const [product, setProduct] = useState(null);
   const [selectedVariationId, setSelectedVariationId] = useState(null);
   const [activeImage, setActiveImage] = useState('');
-  const [mediaMode, setMediaMode] = useState('photos');
   const [zoomOpen, setZoomOpen] = useState(false);
   const [zoomScale, setZoomScale] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -258,64 +256,40 @@ function ProductDetailsContent({ id }) {
 
               <div className={styles.productLayout}>
                 <section className={styles.mediaColumn} aria-label="Imagens do produto">
-                  {mediaMode === 'photos' ? (
-                    <div className={styles.mainImage}>
-                      {activeImage ? (
-                        <button
-                          ref={zoomTriggerRef}
-                          type="button"
-                          className={styles.zoomTrigger}
-                          onClick={openImageZoom}
-                          aria-label={`Ampliar imagem de ${product.nome}`}
-                        >
-                          <img src={activeImage} alt={product.nome} />
-                          <span className={styles.zoomHint}>
-                            <FiZoomIn size={16} />
-                            Ampliar imagem
-                          </span>
-                        </button>
-                      ) : (
-                        <span className={styles.noImage}>Imagem indisponível</span>
-                      )}
-                    </div>
-                  ) : (
-                    <div className={`${styles.mainImage} ${styles.mainImage3D}`}>
-                      <Product3DViewer
-                        modelUrl={product.model_3d_url || product.modelo_3d_url}
-                        productImage={activeImage || images[0]}
-                      />
-                    </div>
-                  )}
-                  <div className={styles.thumbnails} aria-label="Selecionar mídia do produto">
+                  <div className={styles.mainImage}>
+                    {activeImage ? (
+                      <button
+                        ref={zoomTriggerRef}
+                        type="button"
+                        className={styles.zoomTrigger}
+                        onClick={openImageZoom}
+                        aria-label={`Ampliar imagem de ${product.nome}`}
+                      >
+                        <img src={activeImage} alt={product.nome} />
+                        <span className={styles.zoomHint}>
+                          <FiZoomIn size={16} />
+                          Ampliar imagem
+                        </span>
+                      </button>
+                    ) : (
+                      <span className={styles.noImage}>Imagem indisponível</span>
+                    )}
+                  </div>
+                  <div className={styles.thumbnails} aria-label="Selecionar imagem do produto">
                     {images.map((image, index) => (
                       <button
                         type="button"
                         key={image}
                         className={`${styles.thumbnail} ${
-                          mediaMode === 'photos' && activeImage === image
-                            ? styles.activeThumbnail
-                            : ''
+                          activeImage === image ? styles.activeThumbnail : ''
                         }`}
-                        onClick={() => {
-                          setActiveImage(image);
-                          setMediaMode('photos');
-                        }}
+                        onClick={() => setActiveImage(image)}
                         aria-label={`Ver imagem ${index + 1}`}
-                        aria-pressed={mediaMode === 'photos' && activeImage === image}
+                        aria-pressed={activeImage === image}
                       >
                         <img src={image} alt="" loading="lazy" />
                       </button>
                     ))}
-                    <button
-                      type="button"
-                      className={`${styles.threeDThumbnail} ${
-                        mediaMode === '3d' ? styles.activeThumbnail : ''
-                      }`}
-                      onClick={() => setMediaMode('3d')}
-                      aria-pressed={mediaMode === '3d'}
-                    >
-                      360° 3D
-                    </button>
                   </div>
                 </section>
 

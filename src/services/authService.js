@@ -33,4 +33,12 @@ export const authService = {
     const response = await api.get("/auth/me");
     return response.data;
   },
+
+  async resetPassword(token, novaSenha) {
+    const response = await api.post("/auth/reset-password", {
+      token,
+      nova_senha: novaSenha,
+    });
+    return response.data;
+  },
 };

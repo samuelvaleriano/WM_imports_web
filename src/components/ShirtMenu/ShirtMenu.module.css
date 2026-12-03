@@ -461,6 +461,57 @@
   gap: 6px;
 }
 
+.profileQuickLink {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  border-radius: 10px;
+  background: rgba(11, 15, 23, 0.88);
+  color: #f3f4f6;
+  text-decoration: none;
+}
+
+.profileQuickLink:hover,
+.profileQuickLink:focus-visible {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.16);
+  outline: none;
+}
+
+.profileAvatar {
+  width: 30px;
+  height: 30px;
+  font-size: 0.62rem;
+}
+
+.profileQuickLinkText {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.profileQuickLinkText strong {
+  font-size: 0.72rem;
+}
+
+.profileQuickLinkText small {
+  overflow: hidden;
+  color: #9ca3af;
+  font-size: 0.62rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profileArrow {
+  margin-left: auto;
+  color: #10b981;
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+
 .quickLinksRow {
   display: flex;
   align-items: center;
