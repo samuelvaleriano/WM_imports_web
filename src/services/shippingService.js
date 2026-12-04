@@ -73,7 +73,14 @@ export async function calculateShippingOptions({
       usedFallback: false,
     };
   } catch (error) {
-    if (signal?.aborted) throw error;
+    if (
+      signal?.aborted ||
+      error?.name === 'AbortError' ||
+      error?.name === 'CanceledError' ||
+      error?.code === 'ERR_CANCELED'
+    ) {
+      throw error;
+    }
     if (
       error.response?.status === 404 ||
       (error.isAxiosError && !error.response)

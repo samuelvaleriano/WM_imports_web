@@ -15,7 +15,6 @@ import {
 } from 'react-icons/fi';
 import { useCart } from '../../context/useCart.js';
 import {
-  calculateShippingOptions,
   FREE_SHIPPING_THRESHOLD,
   normalizeCep,
 } from '../../services/shippingService.js';
@@ -37,20 +36,6 @@ function formatCep(cep) {
     : normalizedCep;
 }
 
-function getErrorMessage(error, fallback) {
-  const { detail } = error.response?.data || {};
-  if (typeof detail === 'string') return detail;
-  if (Array.isArray(detail)) {
-    return detail
-      .map((item) => item?.msg || item?.message || JSON.stringify(item))
-      .join('; ');
-  }
-  if (detail && typeof detail === 'object') {
-    return detail.message || detail.msg || JSON.stringify(detail);
-  }
-  return error.message || fallback;
-}
-
 export default function CartDrawer() {
   const navigate = useNavigate();
   const {
@@ -60,6 +45,10 @@ export default function CartDrawer() {
     shippingCep,
     shippingAddress,
     selectedShipping,
+    shippingOptions,
+    isShippingLoading,
+    usingFallbackShipping,
+    shippingError,
     shippingCost,
     isFreeShipping,
     total,
@@ -70,29 +59,16 @@ export default function CartDrawer() {
     updateShippingCep,
     updateShippingAddress,
     selectShipping,
-    clearSelectedShipping,
     refreshShippingOptions,
-    shippingRefreshVersion,
   } = useCart();
   const closeButtonRef = useRef(null);
   const [cepInput, setCepInput] = useState(formatCep(shippingCep));
   const [isCepLoading, setIsCepLoading] = useState(false);
-  const [isShippingLoading, setIsShippingLoading] = useState(false);
-  const [shippingOptions, setShippingOptions] = useState([]);
-  const [usingFallbackShipping, setUsingFallbackShipping] = useState(false);
-  const [shippingError, setShippingError] = useState('');
+  const [shippingInputError, setShippingInputError] = useState('');
   const [addressError, setAddressError] = useState('');
   const [lookupAttempt, setLookupAttempt] = useState(0);
-  const [quoteAttempt, setQuoteAttempt] = useState(0);
-  const selectedShippingRef = useRef(selectedShipping);
-  const lastQuoteKeyRef = useRef('');
-  const handledQuoteAttemptRef = useRef(quoteAttempt);
-  const handledShippingRefreshVersionRef = useRef(shippingRefreshVersion);
   const bodyStylesRef = useRef(null);
-
-  useEffect(() => {
-    selectedShippingRef.current = selectedShipping;
-  }, [selectedShipping]);
+  const visibleShippingError = shippingInputError || shippingError;
 
   const lookupCep = useCallback(
     async (cep, signal) => {
@@ -134,97 +110,6 @@ export default function CartDrawer() {
       controller.abort();
     };
   }, [cepInput, lookupAttempt, lookupCep]);
-
-  useEffect(() => {
-    const normalizedCep = normalizeCep(cepInput);
-    if (normalizedCep.length !== 8 || normalizedCep !== shippingCep) {
-      return undefined;
-    }
-    const manualRetry = quoteAttempt !== handledQuoteAttemptRef.current;
-    handledQuoteAttemptRef.current = quoteAttempt;
-    const forcedRefresh =
-      shippingRefreshVersion !== handledShippingRefreshVersionRef.current;
-    handledShippingRefreshVersionRef.current = shippingRefreshVersion;
-    const currentSubtotal = Number(subtotal.toFixed(2));
-    const currentTotalItems = totalItems;
-    const quoteKey = `${normalizedCep}:${currentSubtotal}:${currentTotalItems}`;
-    if (
-      !manualRetry &&
-      !forcedRefresh &&
-      lastQuoteKeyRef.current === quoteKey
-    ) {
-      return undefined;
-    }
-    const controller = new AbortController();
-    let active = true;
-    const previousSelection = selectedShippingRef.current;
-    setIsShippingLoading(true);
-    setShippingOptions([]);
-    setUsingFallbackShipping(false);
-    setShippingError('');
-    if (previousSelection) clearSelectedShipping();
-
-    calculateShippingOptions({
-      cep: normalizedCep,
-      subtotal: currentSubtotal,
-      quantity: currentTotalItems,
-      signal: controller.signal,
-    })
-      .then(({ options, usedFallback }) => {
-        if (!active) return;
-        lastQuoteKeyRef.current = quoteKey;
-        const currentOptions = options.map((option) => ({
-          ...option,
-          quotedSubtotal: currentSubtotal,
-          quotedQuantity: currentTotalItems,
-          quoteVersion: shippingRefreshVersion,
-        }));
-        setShippingOptions(currentOptions);
-        setUsingFallbackShipping(usedFallback);
-        setShippingError('');
-        if (!currentOptions.length) {
-          setShippingError('Nenhuma opção de frete disponível para este CEP.');
-        }
-
-        const matchingOption = currentOptions.find(
-          (option) => option.id === previousSelection?.id,
-        );
-        if (matchingOption) {
-          selectShipping(matchingOption);
-        } else if (previousSelection) {
-          clearSelectedShipping();
-        }
-      })
-      .catch((error) => {
-        if (!active || controller.signal.aborted) return;
-        console.error('Não foi possível calcular o frete:', error);
-        setShippingOptions([]);
-        setUsingFallbackShipping(false);
-        clearSelectedShipping();
-        setShippingError(
-          getErrorMessage(error, 'Não foi possível calcular o frete. Tente novamente.'),
-        );
-      })
-      .finally(() => {
-        if (active && !controller.signal.aborted) {
-          setIsShippingLoading(false);
-        }
-      });
-
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [
-    cepInput,
-    shippingCep,
-    subtotal,
-    totalItems,
-    quoteAttempt,
-    shippingRefreshVersion,
-    selectShipping,
-    clearSelectedShipping,
-  ]);
 
   const releaseBodyStyles = useCallback(() => {
     const previousStyles = bodyStylesRef.current;
@@ -278,17 +163,19 @@ export default function CartDrawer() {
     const cep = normalizeCep(cepInput);
 
     if (cep.length !== 8) {
-      setShippingError('Digite um CEP válido com 8 números.');
-      setShippingOptions([]);
-      setIsShippingLoading(false);
+      setShippingInputError('Digite um CEP válido com 8 números.');
       return;
     }
 
-    setShippingError('');
-    setIsShippingLoading(true);
+    setShippingInputError('');
     setLookupAttempt((attempt) => attempt + 1);
-    refreshShippingOptions();
-    setQuoteAttempt((attempt) => attempt + 1);
+    if (cep === shippingCep) {
+      if (!isShippingLoading && shippingOptions.length === 0) {
+        refreshShippingOptions();
+      }
+    } else {
+      updateShippingCep(cep);
+    }
   };
 
   return (
@@ -383,16 +270,13 @@ export default function CartDrawer() {
                     const cep = normalizeCep(event.target.value);
                     setCepInput(formatCep(cep));
                     setIsCepLoading(false);
-                    setShippingOptions([]);
-                    setUsingFallbackShipping(false);
-                    setShippingError('');
+                    setShippingInputError('');
                     setAddressError('');
-                    setIsShippingLoading(cep.length === 8);
                     updateShippingCep(cep);
                   }}
-                  aria-invalid={Boolean(shippingError)}
+                  aria-invalid={Boolean(visibleShippingError)}
                   aria-describedby={[
-                    shippingError ? 'cart-cep-error' : null,
+                    visibleShippingError ? 'cart-cep-error' : null,
                     isCepLoading ? 'cart-cep-loading' : null,
                   ].filter(Boolean).join(' ') || undefined}
                 />
@@ -426,9 +310,9 @@ export default function CartDrawer() {
                   {addressError}
                 </p>
               )}
-              {shippingError && (
+              {visibleShippingError && (
                 <p className={styles.shippingError} id="cart-cep-error" role="alert">
-                  {shippingError}
+                  {visibleShippingError}
                 </p>
               )}
 

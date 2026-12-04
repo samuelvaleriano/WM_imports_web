@@ -321,6 +321,124 @@
   color: #fff;
 }
 
+.shippingChoices {
+  margin: 18px 0 16px;
+  padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: rgba(7, 12, 14, 0.55);
+}
+
+.shippingChoicesHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.shippingChoicesHeading h3 {
+  margin: 0;
+  color: #f3f6f4;
+  font-size: 0.88rem;
+}
+
+.shippingChoicesHeading p {
+  margin: 5px 0 0;
+  color: #929e9a;
+  font-size: 0.73rem;
+  line-height: 1.45;
+}
+
+.shippingOptionList {
+  display: grid;
+  gap: 9px;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.shippingOptionList legend {
+  margin-bottom: 8px;
+  color: #b7c1be;
+  font-size: 0.74rem;
+}
+
+.shippingOption {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: rgba(12, 18, 20, 0.72);
+  cursor: pointer;
+}
+
+.shippingOptionSelected {
+  border-color: rgba(0, 229, 139, 0.65);
+  background: rgba(0, 229, 139, 0.07);
+}
+
+.shippingOption input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #00e58b;
+}
+
+.shippingOptionDetails {
+  display: grid;
+  gap: 4px;
+  color: #f3f6f4;
+  font-size: 0.8rem;
+}
+
+.shippingOptionDetails small {
+  color: #929e9a;
+  font-size: 0.7rem;
+}
+
+.shippingOptionPrice {
+  color: #00e58b;
+  font-size: 0.8rem;
+}
+
+.shippingStatus,
+.shippingFallback,
+.shippingHint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  color: #9da8a5;
+  font-size: 0.76rem;
+}
+
+.shippingError {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(251, 113, 133, 0.28);
+  border-radius: 8px;
+  background: rgba(251, 113, 133, 0.07);
+  color: #fda4af;
+  font-size: 0.76rem;
+}
+
+.shippingError p {
+  margin: 0;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
 .deliveryAddress {
   margin: 18px 0;
   padding: 17px;

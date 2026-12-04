@@ -278,11 +278,16 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
     cart,
     subtotal,
     selectedShipping,
+    shippingOptions,
+    isShippingLoading,
+    usingFallbackShipping,
+    shippingError,
     shippingCep,
     shippingAddress,
     isShippingQuoteCurrent,
     clearCart,
     openCart,
+    selectShipping,
     refreshShippingOptions,
     updateShippingDetails,
   } = useCart();
@@ -319,6 +324,7 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
   const normalizedBuyerName = normalizeBuyerName(buyerName);
   const buyerNameValid = isFullBuyerName(normalizedBuyerName);
   const buyerEmail = String(user?.email || '').trim().toLowerCase();
+  const buyerEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail);
   const visibleStatusError = statusError || payment?.pollingError || '';
   const cpfDigits = cpf.replace(/\D/g, '');
   const hasVariationIds = cart.every(
@@ -378,11 +384,13 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
   );
   const { value: enderecoEntrega, error: enderecoEntregaError } =
     buildDeliveryAddress(activeShipping, shippingAddress, shippingCep);
-  const canPay = shippingSelected && Boolean(enderecoEntrega);
+  const canPay =
+    shippingSelected && Boolean(enderecoEntrega) && buyerEmailValid;
   const buyerCpfValid = isValidCpf(cpfDigits);
   useEffect(() => {
     cardSubmissionDataRef.current = {
       buyerNameValid,
+      buyerEmailValid,
       buyerCpfValid,
       canPay,
       hasVariationIds,
@@ -396,6 +404,7 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
     };
   }, [
     buyerNameValid,
+    buyerEmailValid,
     buyerCpfValid,
     canPay,
     hasVariationIds,
@@ -574,6 +583,10 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
       toast.error('Informe um CPF válido para gerar o PIX.');
       return;
     }
+    if (!buyerEmailValid) {
+      toast.error('Informe um e-mail válido para gerar o PIX.');
+      return;
+    }
     if (!canPay) {
       toast.error(
         !shippingSelected
@@ -637,6 +650,7 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
     }
     if (
       !submissionData.buyerCpfValid ||
+      !submissionData.buyerEmailValid ||
       !submissionData.canPay ||
       !submissionData.hasVariationIds
     ) {
@@ -835,8 +849,18 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
                   )}
                 </label>
                 <label>
-                  E-mail
-                  <input value={buyerEmail} readOnly placeholder="E-mail da conta" />
+                  E-mail <span>obrigatório</span>
+                  <input
+                    value={buyerEmail}
+                    readOnly
+                    placeholder="E-mail da conta"
+                    aria-invalid={!buyerEmailValid}
+                  />
+                  {!buyerEmailValid && (
+                    <small className={styles.fieldError}>
+                      Atualize o e-mail da sua conta para continuar.
+                    </small>
+                  )}
                 </label>
                 <label className={styles.cpfField}>
                   CPF <span>obrigatório</span>
@@ -892,18 +916,97 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
                 </button>
               </div>
 
-              {!shippingSelected && (
-                <div className={styles.notice} role="alert">
-                  <p>Selecione uma opção de frete no carrinho antes de finalizar a compra.</p>
+              <section
+                className={styles.shippingChoices}
+                aria-labelledby="shipping-options-title"
+              >
+                <div className={styles.shippingChoicesHeading}>
+                  <div>
+                    <h3 id="shipping-options-title">Opções de frete</h3>
+                    <p>
+                      {shippingCep
+                        ? `Entrega para o CEP ${formatCep(shippingCep)}`
+                        : 'Informe seu CEP para calcular a entrega.'}
+                    </p>
+                  </div>
                   <button
                     type="button"
                     className={styles.retryButton}
                     onClick={openCart}
                   >
-                    Informar CEP e escolher frete
+                    {shippingCep ? 'Alterar CEP' : 'Informar CEP'}
                   </button>
                 </div>
-              )}
+                {isShippingLoading && (
+                  <p className={styles.shippingStatus} role="status">
+                    <FiLoader className={styles.spinner} />
+                    Calculando opções de frete...
+                  </p>
+                )}
+                {shippingError && (
+                  <div className={styles.shippingError} role="alert">
+                    <p>{shippingError}</p>
+                    <button
+                      type="button"
+                      className={styles.retryButton}
+                      onClick={refreshShippingOptions}
+                      disabled={isShippingLoading}
+                    >
+                      Tentar novamente
+                    </button>
+                  </div>
+                )}
+                {shippingOptions.length > 0 && (
+                  <fieldset className={styles.shippingOptionList}>
+                    <legend className={styles.srOnly}>
+                      Selecione uma opção de frete
+                    </legend>
+                    {shippingOptions.map((option) => {
+                      const isSelected =
+                        selectedShipping?.id === option.id &&
+                        normalizeCep(selectedShipping?.cep) ===
+                          normalizeCep(option.cep);
+                      return (
+                        <label
+                          className={`${styles.shippingOption} ${
+                            isSelected ? styles.shippingOptionSelected : ''
+                          }`}
+                          key={option.id}
+                        >
+                          <input
+                            type="radio"
+                            name="checkout-shipping-option"
+                            value={option.id}
+                            checked={isSelected}
+                            onChange={() => selectShipping(option)}
+                          />
+                          <span className={styles.shippingOptionDetails}>
+                            <strong>{option.name}</strong>
+                            <small>
+                              Entrega em até {option.deliveryDays} dias úteis
+                            </small>
+                          </span>
+                          <strong className={styles.shippingOptionPrice}>
+                            {Number(option.price) === 0
+                              ? 'Grátis'
+                              : formatCurrency(option.price)}
+                          </strong>
+                        </label>
+                      );
+                    })}
+                  </fieldset>
+                )}
+                {usingFallbackShipping && (
+                  <p className={styles.shippingFallback} role="status">
+                    Cotação estimada: a API de frete está temporariamente indisponível.
+                  </p>
+                )}
+                {!shippingCep && (
+                  <p className={styles.shippingHint}>
+                    Use “Informar CEP” para calcular as opções de frete.
+                  </p>
+                )}
+              </section>
               <section className={styles.deliveryAddress} aria-labelledby="delivery-address-title">
                 <div className={styles.deliveryHeading}>
                   <div>
@@ -1108,6 +1211,7 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
                   disabled={
                     submitting ||
                     !buyerNameValid ||
+                    !buyerEmailValid ||
                     !buyerCpfValid ||
                     !canPay ||
                     !hasVariationIds
@@ -1136,7 +1240,7 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
                     </p>
                   ) : !shippingSelected ? (
                     <p className={styles.hint}>
-                      Selecione uma opção de frete no carrinho para continuar.
+                      Selecione uma opção de frete acima para continuar.
                     </p>
                   ) : !enderecoEntrega ? (
                     <p className={styles.notice} role="alert">
@@ -1145,6 +1249,10 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
                   ) : !buyerNameValid ? (
                     <p className={styles.hint}>
                       Informe seu nome completo acima para carregar o formulário seguro.
+                    </p>
+                  ) : !buyerEmailValid ? (
+                    <p className={styles.hint}>
+                      Atualize o e-mail da sua conta para continuar.
                     </p>
                   ) : !buyerCpfValid ? (
                     <p className={styles.hint}>
@@ -1233,7 +1341,7 @@ function CheckoutContent({ resetPendingPayment, pathname }) {
                   ? 'Retirada na loja.'
                   : activeShipping
                   ? `Entrega para o CEP ${activeShipping.cep}.`
-                  : 'Volte ao carrinho para informar seu CEP e escolher o frete.'}
+                  : 'Selecione uma opção de frete acima para continuar.'}
               </p>
               <div className={styles.securityNote}>
                 <FiShield size={17} />

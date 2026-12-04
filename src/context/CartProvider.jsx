@@ -2,13 +2,19 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import CartContext from './CartContext.jsx';
-import { FREE_SHIPPING_THRESHOLD } from '../services/shippingService.js';
+import {
+  calculateShippingOptions,
+  FREE_SHIPPING_THRESHOLD,
+  normalizeCep,
+} from '../services/shippingService.js';
 
 const CART_STORAGE_KEY = 'wm_imports_cart';
 const SHIPPING_STORAGE_KEY = 'wm_imports_shipping';
+const SELECTED_SHIPPING_SESSION_KEY = 'wm_selected_shipping';
 
 function loadCart() {
   const savedItems = localStorage.getItem(CART_STORAGE_KEY);
@@ -47,39 +53,116 @@ function sameCartItem(item, produtoId, tamanho) {
 }
 
 function loadShipping() {
-  const savedShipping = localStorage.getItem(SHIPPING_STORAGE_KEY);
-  if (!savedShipping) return { cep: '', option: null, address: null };
-
+  let shipping = { cep: '', option: null, address: null };
   try {
-    const shipping = JSON.parse(savedShipping);
-    if (
-      !shipping ||
-      typeof shipping.cep !== 'string' ||
-      (shipping.address !== null &&
-        shipping.address !== undefined &&
-        (typeof shipping.address !== 'object' ||
-          typeof shipping.address.cep !== 'string')) ||
-      (shipping.option !== null &&
-        (!shipping.option ||
-          typeof shipping.option.id !== 'string' ||
-          !Number.isFinite(Number(shipping.option.price))))
-    ) {
-      throw new TypeError('Os dados salvos do frete são inválidos.');
+    const savedShipping = localStorage.getItem(SHIPPING_STORAGE_KEY);
+    if (savedShipping) {
+      const parsedShipping = JSON.parse(savedShipping);
+      if (
+        !parsedShipping ||
+        typeof parsedShipping.cep !== 'string' ||
+        (parsedShipping.address !== null &&
+          parsedShipping.address !== undefined &&
+          (typeof parsedShipping.address !== 'object' ||
+            typeof parsedShipping.address.cep !== 'string')) ||
+        (parsedShipping.option !== null &&
+          (!parsedShipping.option ||
+            typeof parsedShipping.option.id !== 'string' ||
+            !Number.isFinite(Number(parsedShipping.option.price))))
+      ) {
+        throw new TypeError('Os dados salvos do frete são inválidos.');
+      }
+      shipping = parsedShipping;
     }
-    return shipping;
   } catch (error) {
     console.error('Não foi possível restaurar o frete salvo:', error);
-    return { cep: '', option: null, address: null };
   }
+
+  if (shipping.option) {
+    const optionCep = normalizeCep(shipping.option.cep);
+    const addressCep = normalizeCep(shipping.address?.cep || shipping.cep);
+    if (
+      optionCep &&
+      optionCep === normalizeCep(shipping.cep) &&
+      optionCep === addressCep
+    ) {
+      shipping.option = { ...shipping.option, cep: optionCep, quoteVersion: 0 };
+    } else {
+      shipping.option = null;
+    }
+  }
+
+  try {
+    const savedOption = sessionStorage.getItem(SELECTED_SHIPPING_SESSION_KEY);
+    if (savedOption) {
+      const option = JSON.parse(savedOption);
+      const optionCep = normalizeCep(option?.cep);
+      const currentCep = normalizeCep(shipping.cep);
+      const addressCep = normalizeCep(shipping.address?.cep || shipping.cep);
+      if (
+        option &&
+        (typeof option.id === 'string' || typeof option.id === 'number') &&
+        Number.isFinite(Number(option.price)) &&
+        optionCep &&
+        (!currentCep || optionCep === currentCep) &&
+        (!addressCep || optionCep === addressCep)
+      ) {
+        shipping = {
+          ...shipping,
+          cep: optionCep,
+          option: { ...option, cep: optionCep, quoteVersion: 0 },
+        };
+      }
+    }
+  } catch (error) {
+    console.error('Não foi possível restaurar a opção de frete da sessão:', error);
+  }
+
+  return shipping;
+}
+
+function isCanceledRequest(error, signal) {
+  return (
+    signal.aborted ||
+    error?.name === 'AbortError' ||
+    error?.name === 'CanceledError' ||
+    error?.code === 'ERR_CANCELED'
+  );
+}
+
+function getShippingErrorMessage(error) {
+  const detail = error.response?.data?.detail;
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) =>
+        typeof item === 'string'
+          ? item
+          : item?.msg || item?.message || JSON.stringify(item),
+      )
+      .join('; ');
+  }
+  if (detail && typeof detail === 'object') {
+    return detail.message || detail.msg || JSON.stringify(detail);
+  }
+  return error.message || 'Não foi possível calcular o frete. Tente novamente.';
 }
 
 export function CartProvider({ children }) {
   const [cart, setCart] = useState(loadCart);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [shipping, setShipping] = useState(loadShipping);
-  const [shippingRefreshVersion, setShippingRefreshVersion] = useState(
-    () => Date.now(),
-  );
+  const [shippingRefreshVersion, setShippingRefreshVersion] = useState(0);
+  const [shippingOptions, setShippingOptions] = useState([]);
+  const [isShippingLoading, setIsShippingLoading] = useState(false);
+  const [usingFallbackShipping, setUsingFallbackShipping] = useState(false);
+  const [shippingError, setShippingError] = useState('');
+  const quoteRequestKeyRef = useRef('');
+  const shippingCepRef = useRef(shipping.cep);
+
+  useEffect(() => {
+    shippingCepRef.current = shipping.cep;
+  }, [shipping.cep]);
 
   useEffect(() => {
     localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
@@ -87,6 +170,18 @@ export function CartProvider({ children }) {
 
   useEffect(() => {
     localStorage.setItem(SHIPPING_STORAGE_KEY, JSON.stringify(shipping));
+    try {
+      if (shipping.option) {
+        sessionStorage.setItem(
+          SELECTED_SHIPPING_SESSION_KEY,
+          JSON.stringify(shipping.option),
+        );
+      } else {
+        sessionStorage.removeItem(SELECTED_SHIPPING_SESSION_KEY);
+      }
+    } catch (error) {
+      console.error('Não foi possível salvar a opção de frete da sessão:', error);
+    }
   }, [shipping]);
 
   const addToCart = useCallback((produto, tamanho = 'Único') => {
@@ -186,14 +281,22 @@ export function CartProvider({ children }) {
   }, []);
 
   const updateShippingCep = useCallback((cep) => {
-    setShipping((currentShipping) => {
-      if (currentShipping.cep === cep) return currentShipping;
-      return {
-        cep,
-        address: null,
-        option: null,
-      };
-    });
+    const normalizedCep = normalizeCep(cep);
+    if (shippingCepRef.current === normalizedCep) return;
+    shippingCepRef.current = normalizedCep;
+    setShippingOptions([]);
+    setIsShippingLoading(false);
+    setUsingFallbackShipping(false);
+    setShippingError('');
+    setShipping((currentShipping) =>
+      currentShipping.cep === normalizedCep
+        ? currentShipping
+        : {
+            cep: normalizedCep,
+            address: null,
+            option: null,
+          },
+    );
   }, []);
 
   const updateShippingAddress = useCallback((address) => {
@@ -225,21 +328,19 @@ export function CartProvider({ children }) {
   }, []);
 
   const selectShipping = useCallback((option) => {
-    setShipping((currentShipping) => ({
-      ...currentShipping,
-      option: { ...option },
-    }));
+    setShipping((currentShipping) => {
+      if (normalizeCep(option.cep) !== normalizeCep(currentShipping.cep)) {
+        return currentShipping;
+      }
+      return {
+        ...currentShipping,
+        option: { ...option },
+      };
+    });
   }, []);
   const refreshShippingOptions = useCallback(() => {
     setShippingRefreshVersion((currentVersion) => currentVersion + 1);
   }, []);
-  const clearSelectedShipping = useCallback(() => {
-    setShipping((currentShipping) => ({
-      ...currentShipping,
-      option: null,
-    }));
-  }, []);
-
   const openCart = useCallback(() => setIsCartOpen(true), []);
   const closeCart = useCallback(() => setIsCartOpen(false), []);
 
@@ -249,11 +350,88 @@ export function CartProvider({ children }) {
     0,
   );
   const isFreeShipping = subtotal >= FREE_SHIPPING_THRESHOLD;
+
+  useEffect(() => {
+    const cep = normalizeCep(shipping.cep);
+    const currentSubtotal = Number(subtotal.toFixed(2));
+    if (cep.length !== 8 || totalItems === 0) {
+      return undefined;
+    }
+
+    const quoteKey = `${cep}:${currentSubtotal}:${totalItems}:${shippingRefreshVersion}`;
+    if (quoteRequestKeyRef.current === quoteKey) return undefined;
+    quoteRequestKeyRef.current = quoteKey;
+
+    const controller = new AbortController();
+    let active = true;
+    setIsShippingLoading(true);
+    setShippingOptions([]);
+    setUsingFallbackShipping(false);
+    setShippingError('');
+
+    const timeoutId = window.setTimeout(() => {
+      calculateShippingOptions({
+        cep,
+        subtotal: currentSubtotal,
+        quantity: totalItems,
+        signal: controller.signal,
+      })
+        .then(({ options, usedFallback }) => {
+          if (!active) return;
+          const currentOptions = options.map((option) => ({
+            ...option,
+            quotedSubtotal: currentSubtotal,
+            quotedQuantity: totalItems,
+            quoteVersion: shippingRefreshVersion,
+          }));
+          setShippingOptions(currentOptions);
+          setUsingFallbackShipping(usedFallback);
+          if (!currentOptions.length) {
+            setShippingError('Nenhuma opção de frete disponível para este CEP.');
+            setShipping((currentShipping) => ({
+              ...currentShipping,
+              option: null,
+            }));
+            return;
+          }
+
+          setShipping((currentShipping) => {
+            const matchingOption = currentOptions.find(
+              (option) => option.id === currentShipping.option?.id,
+            );
+            return {
+              ...currentShipping,
+              option: matchingOption || currentOptions[0],
+            };
+          });
+        })
+        .catch((error) => {
+          if (!active || isCanceledRequest(error, controller.signal)) return;
+          console.error('Não foi possível calcular o frete:', error);
+          setShippingError(getShippingErrorMessage(error));
+        })
+        .finally(() => {
+          if (active) setIsShippingLoading(false);
+        });
+    }, 0);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timeoutId);
+      controller.abort();
+      if (quoteRequestKeyRef.current === quoteKey) {
+        quoteRequestKeyRef.current = '';
+      }
+    };
+  }, [shipping.cep, subtotal, totalItems, shippingRefreshVersion]);
+
   const shippingCost = shipping.option ? Number(shipping.option.price) : 0;
   const isShippingQuoteCurrent = Boolean(shipping.option) &&
+    normalizeCep(shipping.option.cep) === normalizeCep(shipping.cep) &&
     Number(shipping.option.quotedSubtotal) === Number(subtotal.toFixed(2)) &&
     Number(shipping.option.quotedQuantity) === totalItems &&
-    Number(shipping.option.quoteVersion) === shippingRefreshVersion;
+    Number(shipping.option.quoteVersion) === shippingRefreshVersion &&
+    !isShippingLoading;
   const total = Number((subtotal + shippingCost).toFixed(2));
 
   const value = useMemo(
@@ -264,6 +442,10 @@ export function CartProvider({ children }) {
       shippingCep: shipping.cep,
       shippingAddress: shipping.address,
       selectedShipping: shipping.option,
+      shippingOptions,
+      isShippingLoading,
+      usingFallbackShipping,
+      shippingError,
       shippingCost,
       isFreeShipping,
       isShippingQuoteCurrent,
@@ -279,7 +461,6 @@ export function CartProvider({ children }) {
       updateShippingDetails,
       selectShipping,
       refreshShippingOptions,
-      clearSelectedShipping,
       openCart,
       closeCart,
     }),
@@ -288,6 +469,10 @@ export function CartProvider({ children }) {
       totalItems,
       subtotal,
       shipping,
+      shippingOptions,
+      isShippingLoading,
+      usingFallbackShipping,
+      shippingError,
       shippingCost,
       isFreeShipping,
       isShippingQuoteCurrent,
@@ -303,7 +488,6 @@ export function CartProvider({ children }) {
       updateShippingDetails,
       selectShipping,
       refreshShippingOptions,
-      clearSelectedShipping,
       openCart,
       closeCart,
     ],
