@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { FiEdit2, FiTrash2 } from 'react-icons/fi';
 import { toast } from 'react-toastify';
@@ -9,20 +8,11 @@ import styles from './ProductCard.module.css';
 export default function ProductCard({
   produto,
   isAdmin = false,
-  onUpdateProduct,
   onDeleteProduct,
-  onUploadProductImage,
 }) {
   const navigate = useNavigate();
   const { addToCart } = useCart();
   const [isFavorito, setIsFavorito] = useState(false);
-  const [isEditing, setIsEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [editData, setEditData] = useState({
-    nome: "",
-    precoOriginal: "",
-    desconto: 0,
-  });
 
   if (!produto) return null;
 
@@ -145,58 +135,6 @@ export default function ProductCard({
     await onDeleteProduct(id);
   };
 
-  const handleEditSubmit = async (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    const data = new FormData(event.currentTarget);
-    const image = data.get("imagem");
-    const precoOriginalEditado = Number(editData.precoOriginal);
-    const descontoEditado = Number(editData.desconto) || 0;
-    const payload = {
-      nome: editData.nome.trim(),
-      preco: Number(precoOriginalEditado.toFixed(2)),
-      desconto_percentual: descontoEditado,
-    };
-    if (
-      !payload.nome ||
-      !Number.isFinite(precoOriginalEditado) ||
-      precoOriginalEditado <= 0 ||
-      descontoEditado < 0 ||
-      descontoEditado > 100
-    ) {
-      toast.error("Informe nome, preço original e oferta válidos.");
-      return;
-    }
-    setSaving(true);
-    try {
-      if (image?.size > 0) {
-        const validImage = ["image/png", "image/webp"].includes(image.type);
-        if (!validImage || image.size > 5 * 1024 * 1024) {
-          toast.error("A imagem deve ser PNG ou WEBP e ter até 5 MB.");
-          return;
-        }
-        payload.imagem_url = await onUploadProductImage(image);
-        payload.imagem_capa = payload.imagem_url;
-      }
-      await onUpdateProduct(id, payload);
-      setIsEditing(false);
-    } catch (error) {
-      console.error("Erro ao salvar edição do produto:", error);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const abrirEdicao = (event) => {
-    event.stopPropagation();
-    setEditData({
-      nome,
-      precoOriginal: precoOriginal > 0 ? precoOriginal : precoAtual,
-      desconto: descontoInformado,
-    });
-    setIsEditing(true);
-  };
-
   return (
     <article
       className={styles.card}
@@ -233,7 +171,15 @@ export default function ProductCard({
 
       {isAdmin && (
         <div className={styles.adminActions}>
-          <button type="button" onClick={abrirEdicao} aria-label={`Editar ${nome}`} title="Editar produto">
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              navigate(`/admin/produtos/editar/${id}`);
+            }}
+            aria-label={`Editar ${nome}`}
+            title="Editar produto"
+          >
             <FiEdit2 size={15} />
           </button>
           <button type="button" onClick={handleDelete} aria-label={`Excluir ${nome}`} title="Excluir produto">
@@ -319,32 +265,6 @@ export default function ProductCard({
         </button>
       </div>
 
-      {isEditing && createPortal(
-        <div className={styles.editOverlay} onClick={() => setIsEditing(false)}>
-          <form
-            className={styles.editForm}
-            onSubmit={handleEditSubmit}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <h3>Editar produto</h3>
-            <label>Nome<input name="nome" value={editData.nome} onChange={(event) => setEditData((current) => ({ ...current, nome: event.target.value }))} /></label>
-            <label>Preço original<input name="preco_original" type="number" min="0.01" step="0.01" value={editData.precoOriginal} onChange={(event) => setEditData((current) => ({ ...current, precoOriginal: event.target.value }))} /></label>
-            <label>Oferta (%)<input name="desconto" type="number" min="0" max="100" step="1" value={editData.desconto} onChange={(event) => setEditData((current) => ({ ...current, desconto: event.target.value }))} /></label>
-            <p className={styles.editCalculatedPrice}>
-              Preço final: {formatarPreco(
-                Number(editData.precoOriginal) *
-                  (1 - Number(editData.desconto || 0) / 100),
-              )}
-            </p>
-            <label>Nova imagem<input name="imagem" type="file" accept="image/png,image/webp" /></label>
-            <div className={styles.editButtons}>
-              <button type="button" onClick={() => setIsEditing(false)}>Cancelar</button>
-              <button type="submit" disabled={saving}>{saving ? "Salvando..." : "Salvar"}</button>
-            </div>
-          </form>
-        </div>,
-        document.body,
-      )}
     </article>
   );
 }

@@ -6,7 +6,7 @@ import { Header } from "../../components/Header/Header";
 import Footer from "../../components/Footer/Footer.jsx";
 import ProductGrid from "../../components/ProductGrid/ProductGrid.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
-import { deleteProduct, updateProduct, uploadProductImage } from "../../services/adminService.js";
+import { deleteProduct } from "../../services/adminService.js";
 import { toast } from "react-toastify";
 import styles from "./HomePage.module.css";
 import { matchesProductSearch } from "../../services/productSearch.js";
@@ -35,7 +35,8 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState(null);
   const { user, isAuthenticated } = useAuth();
-  const isAdmin = isAuthenticated && user?.role === "admin";
+  const isAdmin =
+    isAuthenticated && (user?.role === "admin" || user?.role === "lojista");
 
   useEffect(() => {
     let controller;
@@ -64,22 +65,6 @@ export default function HomePage() {
       controller?.abort();
     };
   }, [location.pathname]);
-
-  const handleUpdateProduct = async (productId, data) => {
-    try {
-      const updated = await updateProduct(productId, data);
-      setProdutos((current) =>
-        current.map((product) =>
-          product.id === productId ? { ...product, ...updated } : product,
-        ),
-      );
-      toast.success("Produto atualizado com sucesso.");
-    } catch (error) {
-      console.error("Erro ao atualizar produto:", error);
-      toast.error(getErrorMessage(error, "Não foi possível atualizar o produto."));
-      throw error;
-    }
-  };
 
   const handleDeleteProduct = async (productId) => {
     try {
@@ -152,9 +137,7 @@ export default function HomePage() {
             };
           })}
           isAdmin={isAdmin}
-          onUpdateProduct={handleUpdateProduct}
           onDeleteProduct={handleDeleteProduct}
-          onUploadProductImage={uploadProductImage}
           emptyMessage={
             searchTerm
               ? "Nenhum produto encontrado para essa busca."

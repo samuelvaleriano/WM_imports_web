@@ -15,56 +15,13 @@ const MENU_ESTRUTURA = [
     path: "/",
   },
   {
-    titulo: "Brasileiros",
-    slug: "brasileiros",
+    titulo: "Brasileirão",
+    slug: "brasileirao",
     icon: "br",
     subcategorias: [
       {
-        nome: "Rio de Janeiro",
-        slug: "rio-de-janeiro",
-        escudo: "/escudos/campeonato_carioca.png.png",
-        times: [
-          { nome: "Flamengo", slug: "flamengo", escudo: "/escudos/flamengo.png.png" },
-          { nome: "Fluminense", slug: "fluminense", escudo: "/escudos/fluminense.png.png" },
-          { nome: "Botafogo", slug: "botafogo", escudo: "/escudos/botafogo.png.png" },
-          { nome: "Vasco", slug: "vasco", escudo: "/escudos/vasco.png.png" },
-        ],
-      },
-      {
-        nome: "Minas Gerais",
-        slug: "minas-gerais",
-        escudo: "/escudos/campeonato_mineiro.png.png",
-        times: [
-          { nome: "Atlético MG", slug: "atletico-mg", escudo: "/escudos/atletico_mineiro.png.png" },
-          { nome: "Cruzeiro", slug: "cruzeiro", escudo: "/escudos/cruzeiro.png.png" },
-        ],
-      },
-      {
-        nome: "Nordeste",
-        slug: "nordeste",
-        times: [
-          { nome: "Bahia", slug: "bahia", escudo: "/escudos/bahia.png.png" },
-          { nome: "Fortaleza", slug: "fortaleza", escudo: "/escudos/fortaleza.png.png" },
-        ],
-      },
-      {
-        nome: "São Paulo",
-        slug: "sao-paulo",
-        escudo: "/escudos/campeonato_paulista.png.png",
-        times: [
-          { nome: "Corinthians", slug: "corinthians", escudo: "/escudos/corinthians.png.png" },
-          { nome: "Palmeiras", slug: "palmeiras", escudo: "/escudos/palmeiras.png.png" },
-          { nome: "São Paulo", slug: "sao-paulo-fc" },
-        ],
-      },
-      {
-        nome: "Rio Grande do Sul",
-        slug: "rio-grande-do-sul",
-        escudo: "/escudos/campeonato_gaucho.png.png",
-        times: [
-          { nome: "Internacional", slug: "internacional", escudo: "/escudos/internacional.png.png" },
-          { nome: "Grêmio", slug: "gremio", escudo: "/escudos/gremio.png.png" },
-        ],
+        nome: "Série A",
+        slug: "serie-a",
       },
     ],
   },

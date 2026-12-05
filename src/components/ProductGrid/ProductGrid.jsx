@@ -6,9 +6,7 @@ export default function ProductGrid({
   loading = false,
   emptyMessage = 'Nenhum produto encontrado.',
   isAdmin = false,
-  onUpdateProduct,
   onDeleteProduct,
-  onUploadProductImage,
 }) {
   if (loading) {
     return (
@@ -46,9 +44,7 @@ export default function ProductGrid({
           key={produto.id}
           produto={produto}
           isAdmin={isAdmin}
-          onUpdateProduct={onUpdateProduct}
           onDeleteProduct={onDeleteProduct}
-          onUploadProductImage={onUploadProductImage}
         />
       ))}
     </div>
